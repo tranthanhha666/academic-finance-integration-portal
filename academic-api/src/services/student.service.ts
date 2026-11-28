@@ -1,9 +1,36 @@
 import { z } from 'zod';
-import { StudentRepository, type StudentRecord } from '../repositories/student.repository.js';
+import {
+  StudentRepository,
+  type StudentDetailRecord,
+  type StudentRecord,
+} from '../repositories/student.repository.js';
 
 export const studentIdSchema = z
   .string()
   .regex(/^SV\d{3}$/, 'Mã sinh viên phải đúng định dạng SVxxx (ví dụ: SV001).');
+
+export const createStudentSchema = z.object({
+  student_id: studentIdSchema,
+  full_name: z.string().trim().min(2, 'Họ tên phải có ít nhất 2 ký tự.'),
+  dob: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Ngày sinh phải có định dạng YYYY-MM-DD.'),
+  class_name: z.string().trim().min(2, 'Lớp học không được để trống.'),
+  major: z.string().trim().min(2, 'Ngành học không được để trống.'),
+  email: z.string().email('Email không đúng định dạng.'),
+  academic_status: z.enum(['Đang học', 'Bảo lưu', 'Đã tốt nghiệp']).default('Đang học'),
+  gpa: z.number().min(0).max(4).default(0),
+  credits_completed: z.number().int().min(0).default(0),
+});
+
+export const updateStudentSchema = z
+  .object({
+    class_name: z.string().trim().min(2).optional(),
+    academic_status: z.enum(['Đang học', 'Bảo lưu', 'Đã tốt nghiệp']).optional(),
+    gpa: z.number().min(0).max(4).optional(),
+    credits_completed: z.number().int().min(0).optional(),
+  })
+  .refine((data) => Object.keys(data).length > 0, {
+    message: 'Cần cung cấp ít nhất một trường để cập nhật.',
+  });
 
 export class DomainError extends Error {
   constructor(
@@ -18,12 +45,24 @@ export class DomainError extends Error {
 export class StudentService {
   constructor(private readonly repo: StudentRepository) {}
 
-  listStudents(): { items: StudentRecord[]; total: number } {
-    const items = this.repo.findAll();
-    return { items, total: items.length };
+  listStudents(query: {
+    q?: string;
+    status?: string;
+    page?: number;
+    limit?: number;
+  } = {}): { items: StudentRecord[]; total: number; page: number; limit: number } {
+    const page = Math.max(1, Number(query.page) || 1);
+    const limit = Math.min(50, Math.max(1, Number(query.limit) || 10));
+    const { items, total } = this.repo.findAll({
+      q: query.q?.trim() || undefined,
+      status: query.status?.trim() || undefined,
+      page,
+      limit,
+    });
+    return { items, total, page, limit };
   }
 
-  getStudentById(rawId: string): StudentRecord {
+  getStudentById(rawId: string): StudentDetailRecord {
     const parsed = studentIdSchema.safeParse(rawId);
     if (!parsed.success) {
       throw new DomainError(
@@ -43,5 +82,58 @@ export class StudentService {
     }
 
     return student;
+  }
+
+  createStudent(payload: unknown): StudentDetailRecord {
+    const parsed = createStudentSchema.safeParse(payload);
+    if (!parsed.success) {
+      throw new DomainError(
+        400,
+        'INVALID_STUDENT_PAYLOAD',
+        parsed.error.issues[0]?.message ?? 'Dữ liệu tạo sinh viên không hợp lệ.',
+      );
+    }
+
+    const existing = this.repo.findById(parsed.data.student_id);
+    if (existing) {
+      throw new DomainError(
+        409,
+        'STUDENT_ALREADY_EXISTS',
+        `Sinh viên ${parsed.data.student_id} đã tồn tại.`,
+      );
+    }
+
+    return this.repo.create(parsed.data);
+  }
+
+  updateStudent(rawId: string, payload: unknown): StudentDetailRecord {
+    const idParsed = studentIdSchema.safeParse(rawId);
+    if (!idParsed.success) {
+      throw new DomainError(
+        400,
+        'INVALID_STUDENT_ID',
+        idParsed.error.issues[0]?.message ?? 'Mã sinh viên không hợp lệ.',
+      );
+    }
+
+    const bodyParsed = updateStudentSchema.safeParse(payload);
+    if (!bodyParsed.success) {
+      throw new DomainError(
+        400,
+        'INVALID_UPDATE_PAYLOAD',
+        bodyParsed.error.issues[0]?.message ?? 'Dữ liệu cập nhật không hợp lệ.',
+      );
+    }
+
+    const existing = this.repo.findById(idParsed.data);
+    if (!existing) {
+      throw new DomainError(
+        404,
+        'STUDENT_NOT_FOUND',
+        `Không tìm thấy thông tin sinh viên ${idParsed.data}.`,
+      );
+    }
+
+    return this.repo.update(idParsed.data, bodyParsed.data)!;
   }
 }
