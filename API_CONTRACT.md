@@ -1,0 +1,114 @@
+# Hợp đồng API (API Contract) — Chủ đề 4: Tích hợp ứng dụng qua REST API & Portal
+
+Tài liệu này là chuẩn chung để cả nhóm 4 người code song song **Academic API**, **Finance API** và **Portal** mà không bị lệch định dạng dữ liệu.
+
+---
+
+## 1. Kiến trúc & Cổng chạy (Localhost)
+
+| Thành phần | Base URL | Vai trò |
+| :--- | :--- | :--- |
+| **Portal** | `http://localhost:5000` | Giao diện web nhập mã SV, gọi 2 API và tổng hợp kết quả |
+| **Academic API** | `http://localhost:5001` | Cung cấp thông tin hồ sơ sinh viên |
+| **Finance API** | `http://localhost:5002` | Cung cấp thông tin học phí sinh viên |
+
+---
+
+## 2. Danh sách Endpoint
+
+### Academic API (`http://localhost:5001`)
+- `GET /api/health` — Kiểm tra trạng thái service (`{"status": "ok", "service": "academic-api"}`)
+- `GET /api/students` — Lấy danh sách toàn bộ sinh viên
+- `GET /api/students/{student_id}` — Lấy thông tin chi tiết 1 sinh viên
+
+### Finance API (`http://localhost:5002`)
+- `GET /api/health` — Kiểm tra trạng thái service (`{"status": "ok", "service": "finance-api"}`)
+- `GET /api/tuition/{student_id}` — Lấy thông tin học phí 1 sinh viên
+
+---
+
+## 3. Quy tắc kiểm tra đầu vào (Validation)
+
+- Tham số `{student_id}` bắt buộc khớp biểu thức chính quy: **`^SV\d{3}$`**
+  - **Hợp lệ:** `SV001`, `SV002`, `SV003`, `SV999`
+  - **Không hợp lệ (trả về HTTP `400`):** `sv001`, `SV01`, `SV0001`, `ABC`, `123`
+
+---
+
+## 4. Cấu trúc JSON & Kiểu dữ liệu
+
+### 4.1. Academic API — `GET /api/students/{student_id}` (HTTP `200 OK`)
+
+| Trường | Kiểu | Bắt buộc | Mô tả |
+| :--- | :--- | :--- | :--- |
+| `student_id` | `string` | Có | Mã sinh viên (`SVxxx`) |
+| `full_name` | `string` | Có | Họ và tên sinh viên |
+| `dob` | `string` | Có | Ngày sinh (`YYYY-MM-DD`) |
+| `class_name` | `string` | Có | Lớp hành chính |
+| `major` | `string` | Có | Ngành học |
+| `email` | `string` | Có | Email sinh viên |
+| `academic_status` | `string` | Có | Trạng thái học tập (`Đang học`, `Bảo lưu`, ...) |
+
+```json
+{
+  "student_id": "SV001",
+  "full_name": "Nguyễn Văn An",
+  "dob": "2004-05-12",
+  "class_name": "CNTT-K18A",
+  "major": "Công nghệ thông tin",
+  "email": "an.nv@edu.vn",
+  "academic_status": "Đang học"
+}
+```
+
+### 4.2. Finance API — `GET /api/tuition/{student_id}` (HTTP `200 OK`)
+
+| Trường | Kiểu | Bắt buộc | Mô tả |
+| :--- | :--- | :--- | :--- |
+| `student_id` | `string` | Có | Mã sinh viên (`SVxxx`) |
+| `semester` | `string` | Có | Học kỳ (vd: `"HK1-2026-2027"`) |
+| `total` | `integer` | Có | Tổng học phí (VND, `>= 0`) |
+| `paid` | `integer` | Có | Đã đóng (VND, `0 <= paid <= total`) |
+| `remaining` | `integer` | Có | Còn nợ (`total - paid`) |
+| `status` | `string` | Có | `"PAID"` \| `"PARTIAL"` \| `"UNPAID"` |
+
+```json
+{
+  "student_id": "SV001",
+  "semester": "HK1-2026-2027",
+  "total": 12000000,
+  "paid": 12000000,
+  "remaining": 0,
+  "status": "PAID"
+}
+```
+
+---
+
+## 5. Cấu trúc JSON Lỗi (Dùng chung cho cả 2 API)
+
+```json
+{
+  "error": "MÃ_LỖI",
+  "message": "Mô tả lỗi rõ ràng"
+}
+```
+
+| Tình huống | HTTP Status | `error` | Ví dụ `message` |
+| :--- | :--- | :--- | :--- |
+| Sai định dạng mã SV | `400 Bad Request` | `INVALID_STUDENT_ID` | `"Mã sinh viên phải đúng định dạng SVxxx (ví dụ: SV001)."` |
+| Không có dữ liệu | `404 Not Found` | `STUDENT_NOT_FOUND` / `TUITION_NOT_FOUND` | `"Không tìm thấy thông tin cho mã SV999."` |
+| Lỗi hệ thống | `500 Internal Server Error` | `INTERNAL_ERROR` | `"Lỗi hệ thống nội bộ."` |
+
+---
+
+## 6. Bộ dữ liệu demo dùng chung
+
+| Mã SV | Academic API (`:5001`) | Finance API (`:5002`) | Kịch bản demo |
+| :--- | :--- | :--- | :--- |
+| `SV001` | Có hồ sơ (`Đang học`) | `total: 12000000, paid: 12000000, remaining: 0, status: "PAID"` | Thành công — Đã đóng đủ |
+| `SV002` | Có hồ sơ (`Đang học`) | `total: 12000000, paid: 5000000, remaining: 7000000, status: "PARTIAL"` | Thành công — Còn nợ |
+| `SV003` | Có hồ sơ (`Bảo lưu`) | `total: 10000000, paid: 0, remaining: 10000000, status: "UNPAID"` | Thành công — Chưa đóng |
+| `SV004` | Chưa có (hoặc thêm sau nếu muốn ghép đủ) | `total: 11000000, paid: 11000000, remaining: 0, status: "PAID"` | Test lệch dữ liệu (Academic 404, Finance 200) |
+| `SV999` | Không có | Không có | Test lỗi `404 Not Found` |
+| `ABC` | Không hợp lệ | Không hợp lệ | Test lỗi `400 Bad Request` |

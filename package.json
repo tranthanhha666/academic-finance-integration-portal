@@ -1,0 +1,19 @@
+{
+  "name": "btl-nmthht-system-integration",
+  "version": "1.0.0",
+  "private": true,
+  "workspaces": [
+    "academic-api",
+    "finance-api",
+    "portal"
+  ],
+  "scripts": {
+    "build": "npm run build --workspace=academic-api && npm run build --workspace=finance-api && npm run build --prefix portal/web && npm run build --workspace=portal",
+    "dev:academic": "npm run dev --workspace=academic-api",
+    "dev:finance": "npm run dev --workspace=finance-api",
+    "dev:portal": "npm run dev --workspace=portal",
+    "start:academic": "npm run start --workspace=academic-api",
+    "start:finance": "npm run start --workspace=finance-api",
+    "start:portal": "npm run start --workspace=portal"
+  }
+}
