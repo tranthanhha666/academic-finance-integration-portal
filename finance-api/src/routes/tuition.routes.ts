@@ -47,4 +47,33 @@ export function registerTuitionRoutes(app: FastifyInstance, service: TuitionServ
       }
     },
   );
+
+  app.post<{ Params: { id: string }; Body: unknown }>(
+    '/api/tuition/:id/payments',
+    {
+      schema: {
+        tags: ['Finance'],
+        summary: 'Ghi nhận giao dịch đóng học phí giả lập',
+      },
+      errorHandler(error, _request, reply) {
+        if (error instanceof DomainError) {
+          return reply.status(error.statusCode).send({
+            error: error.errorCode,
+            message: error.message,
+          });
+        }
+        if (error.code === 'FST_ERR_CTP_INVALID_JSON_BODY' || error.code === 'FST_ERR_CTP_EMPTY_JSON_BODY') {
+          return reply.status(400).send({
+            error: 'INVALID_PAYMENT_BODY',
+            message: 'Nội dung yêu cầu phải là JSON hợp lệ.',
+          });
+        }
+        throw error;
+      },
+    },
+    async (request, reply) => {
+      const tuition = service.recordPayment(request.params.id, request.body);
+      return reply.status(201).send(tuition);
+    },
+  );
 }

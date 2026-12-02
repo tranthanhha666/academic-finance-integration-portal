@@ -24,8 +24,44 @@ interface AccountRow {
   total: number;
 }
 
+type PaymentInput = Pick<PaymentTransaction, 'amount' | 'method' | 'note'>;
+type PaymentResult =
+  | { kind: 'created'; tuition: TuitionRecord }
+  | { kind: 'not-found' }
+  | { kind: 'overpayment' };
+
 export class TuitionRepository {
   constructor(private readonly db: DatabaseSync) {}
+
+  recordPayment(studentId: string, payment: PaymentInput): PaymentResult {
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      const current = this.findByStudentId(studentId);
+      if (!current) {
+        this.db.exec('ROLLBACK');
+        return { kind: 'not-found' };
+      }
+      if (payment.amount > current.remaining) {
+        this.db.exec('ROLLBACK');
+        return { kind: 'overpayment' };
+      }
+
+      this.db.prepare(
+        'INSERT INTO payment_transactions (student_id, amount, method, paid_at, note) VALUES (?, ?, ?, ?, ?)',
+      ).run(studentId, payment.amount, payment.method, new Date().toISOString(), payment.note);
+
+      const tuition = this.findByStudentId(studentId);
+      if (!tuition) {
+        throw new Error('Tuition account disappeared during payment');
+      }
+
+      this.db.exec('COMMIT');
+      return { kind: 'created', tuition };
+    } catch (error) {
+      this.db.exec('ROLLBACK');
+      throw error;
+    }
+  }
 
   findByStudentId(studentId: string): TuitionRecord | null {
     const account = this.db

@@ -5,6 +5,12 @@ export const studentIdSchema = z
   .string()
   .regex(/^SV\d{3}$/, 'Mã sinh viên phải đúng định dạng SVxxx (ví dụ: SV001).');
 
+const paymentSchema = z.object({
+  amount: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+  method: z.string().trim().min(1),
+  note: z.string().default(''),
+});
+
 export class DomainError extends Error {
   constructor(
     public readonly statusCode: number,
@@ -18,7 +24,7 @@ export class DomainError extends Error {
 export class TuitionService {
   constructor(private readonly repo: TuitionRepository) {}
 
-  getTuitionByStudentId(rawId: string): TuitionRecord {
+  private parseStudentId(rawId: string): string {
     const parsed = studentIdSchema.safeParse(rawId);
     if (!parsed.success) {
       throw new DomainError(
@@ -28,15 +34,46 @@ export class TuitionService {
       );
     }
 
-    const tuition = this.repo.findByStudentId(parsed.data);
+    return parsed.data;
+  }
+
+  private tuitionNotFound(studentId: string): DomainError {
+    return new DomainError(
+      404,
+      'TUITION_NOT_FOUND',
+      `Không tìm thấy thông tin học phí cho mã ${studentId}.`,
+    );
+  }
+
+  getTuitionByStudentId(rawId: string): TuitionRecord {
+    const studentId = this.parseStudentId(rawId);
+    const tuition = this.repo.findByStudentId(studentId);
     if (!tuition) {
-      throw new DomainError(
-        404,
-        'TUITION_NOT_FOUND',
-        `Không tìm thấy thông tin học phí cho mã ${parsed.data}.`,
-      );
+      throw this.tuitionNotFound(studentId);
     }
 
     return tuition;
+  }
+
+  recordPayment(rawId: string, body: unknown): TuitionRecord {
+    const studentId = this.parseStudentId(rawId);
+    const payment = paymentSchema.safeParse(body);
+    if (!payment.success) {
+      throw new DomainError(
+        400,
+        'INVALID_PAYMENT_BODY',
+        'Số tiền phải là số nguyên dương, phương thức phải có nội dung và ghi chú phải là chuỗi nếu được gửi.',
+      );
+    }
+
+    const result = this.repo.recordPayment(studentId, payment.data);
+    switch (result.kind) {
+      case 'not-found':
+        throw this.tuitionNotFound(studentId);
+      case 'overpayment':
+        throw new DomainError(400, 'OVERPAYMENT_NOT_ALLOWED', 'Số tiền đóng vượt số tiền còn nợ.');
+      case 'created':
+        return result.tuition;
+    }
   }
 }
