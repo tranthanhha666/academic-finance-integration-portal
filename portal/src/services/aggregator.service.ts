@@ -42,6 +42,18 @@ export class PortalAggregatorService {
     };
   }
 
+  async recordTuitionPayment(
+    studentId: string,
+    payment: { amount: number; method: string; note: string },
+    correlationId: string,
+  ): Promise<ServiceCallResult<Record<string, unknown>>> {
+    return this.financeClient.postJson<Record<string, unknown>>(
+      `/api/tuition/${studentId}/payments`,
+      payment,
+      correlationId,
+    );
+  }
+
   async getSystemStatus() {
     const [academic, finance] = await Promise.all([
       this.academicClient.checkHealth(),

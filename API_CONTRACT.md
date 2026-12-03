@@ -26,6 +26,10 @@ Tài liệu này là chuẩn chung để cả nhóm 4 người code song song **
 - `GET /api/tuition/{student_id}` — Lấy thông tin học phí 1 sinh viên
 - `POST /api/tuition` — Tạo tài khoản học phí cho một mã sinh viên
 - `GET /api/tuition/summary` — Thống kê tài khoản và công nợ học phí
+- `POST /api/tuition/{student_id}/payments` — Ghi nhận giao dịch đóng học phí mô phỏng
+
+### Portal BFF (`http://localhost:5000`)
+- `POST /api/portal/tuition/{student_id}/payments` — Chuyển tiếp yêu cầu ghi nhận thanh toán tới Finance API
 
 ---
 
@@ -85,9 +89,23 @@ Tài liệu này là chuẩn chung để cả nhóm 4 người code song song **
 }
 ```
 
+### 4.3. Finance API — `POST /api/tuition/{student_id}/payments` (HTTP `201 Created`)
+
+Request body:
+
+| Trường | Kiểu | Bắt buộc | Mô tả |
+| :--- | :--- | :--- | :--- |
+| `amount` | `integer` | Có | Số tiền thanh toán VND (`> 0`, không vượt số tiền còn nợ) |
+| `method` | `string` | Có | Phương thức thanh toán, không được để trống |
+| `note` | `string` | Không | Ghi chú giao dịch; mặc định là chuỗi rỗng |
+
+Portal nhận cùng body và chuyển tiếp tới Finance API, kèm header `X-Correlation-ID`. Khi thành công, cả hai API trả về bản ghi học phí cập nhật theo cấu trúc ở mục 4.2, bao gồm lịch sử `transactions`.
+
+Các lỗi nghiệp vụ gồm `400 INVALID_PAYMENT_BODY`, `400 OVERPAYMENT_NOT_ALLOWED`, `400 INVALID_STUDENT_ID` và `404 TUITION_NOT_FOUND`.
+
 ---
 
-### 4.3. Finance API — `POST /api/tuition` (HTTP `201 Created`)
+### 4.4. Finance API — `POST /api/tuition` (HTTP `201 Created`)
 
 Gửi JSON với `student_id` theo định dạng `SVxxx`, `semester` là chuỗi có nội dung và `total` là số nguyên không âm tính bằng VND.
 
@@ -104,7 +122,7 @@ Mỗi mã sinh viên có một tài khoản Finance. Phản hồi `201` có cùn
 - `400 INVALID_TUITION_ACCOUNT_BODY` khi JSON hoặc giá trị trường sai.
 - `409 TUITION_ACCOUNT_ALREADY_EXISTS` khi mã đã có tài khoản. Tài khoản cũ giữ nguyên.
 
-### 4.4. Finance API — `GET /api/tuition/summary` (HTTP `200 OK`)
+### 4.5. Finance API — `GET /api/tuition/summary` (HTTP `200 OK`)
 
 Ví dụ trên dữ liệu mẫu ban đầu:
 
