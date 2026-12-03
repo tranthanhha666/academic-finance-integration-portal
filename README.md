@@ -65,3 +65,37 @@ npm run start:portal
 - **Portal Web:** http://localhost:5000
 - **Academic Swagger UI:** http://localhost:5001/docs
 - **Finance Swagger UI:** http://localhost:5002/docs
+
+### Chạy và kiểm thử riêng Finance API
+
+Từ thư mục gốc, dùng Node.js 24 và npm:
+
+```powershell
+npm ci --workspace=finance-api
+npm run build --workspace=finance-api
+npm test --workspace=finance-api
+npm run start:finance
+```
+
+Kiểm tra `GET http://127.0.0.1:5002/api/health`. Lệnh trên dùng SQLite của Finance theo cấu hình mặc định.
+
+Để chạy thử tính năng đóng học phí trong một cửa sổ PowerShell riêng, dùng cổng riêng và SQLite trong bộ nhớ:
+
+```powershell
+$env:HOST = '127.0.0.1'
+$env:PORT = '5012'
+$env:FINANCE_DB_PATH = ':memory:'
+npm run start:finance
+```
+
+Trên dữ liệu thử mới, `GET http://127.0.0.1:5012/api/tuition/SV002` trả `PARTIAL` và còn nợ 7.000.000 đồng. Gửi `POST /api/tuition/SV002/payments` trên cùng cổng với `Content-Type: application/json`:
+
+```json
+{
+  "amount": 7000000,
+  "method": "Chuyển khoản ngân hàng",
+  "note": "Thanh toán nốt học phí"
+}
+```
+
+POST trả `201 Created`. Gọi lại GET để kiểm tra `PAID`, `remaining: 0` và giao dịch mới. Gửi thêm một khoản dương sẽ trả `400 OVERPAYMENT_NOT_ALLOWED`. Khởi động lại tiến trình thử nghiệm để quay về bộ dữ liệu mẫu.
