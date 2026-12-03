@@ -24,6 +24,10 @@ Tài liệu này là chuẩn chung để cả nhóm 4 người code song song **
 ### Finance API (`http://localhost:5002`)
 - `GET /api/health` — Kiểm tra trạng thái service (`{"status": "ok", "service": "finance-api"}`)
 - `GET /api/tuition/{student_id}` — Lấy thông tin học phí 1 sinh viên
+- `POST /api/tuition/{student_id}/payments` — Ghi nhận giao dịch đóng học phí mô phỏng
+
+### Portal BFF (`http://localhost:5000`)
+- `POST /api/portal/tuition/{student_id}/payments` — Chuyển tiếp yêu cầu ghi nhận thanh toán tới Finance API
 
 ---
 
@@ -82,6 +86,20 @@ Tài liệu này là chuẩn chung để cả nhóm 4 người code song song **
   "status": "PAID"
 }
 ```
+
+### 4.3. Finance API — `POST /api/tuition/{student_id}/payments` (HTTP `201 Created`)
+
+Request body:
+
+| Trường | Kiểu | Bắt buộc | Mô tả |
+| :--- | :--- | :--- | :--- |
+| `amount` | `integer` | Có | Số tiền thanh toán VND (`> 0`, không vượt số tiền còn nợ) |
+| `method` | `string` | Có | Phương thức thanh toán, không được để trống |
+| `note` | `string` | Không | Ghi chú giao dịch; mặc định là chuỗi rỗng |
+
+Portal nhận cùng body và chuyển tiếp tới Finance API, kèm header `X-Correlation-ID`. Khi thành công, cả hai API trả về bản ghi học phí cập nhật theo cấu trúc ở mục 4.2, bao gồm lịch sử `transactions`.
+
+Các lỗi nghiệp vụ gồm `400 INVALID_PAYMENT_BODY`, `400 OVERPAYMENT_NOT_ALLOWED`, `400 INVALID_STUDENT_ID` và `404 TUITION_NOT_FOUND`.
 
 ---
 

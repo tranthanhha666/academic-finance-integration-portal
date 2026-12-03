@@ -39,6 +39,12 @@ interface FinanceData {
   }>;
 }
 
+interface TuitionPayment {
+  amount: number;
+  method: string;
+  note: string;
+}
+
 interface ServiceCallResult<T> {
   ok: boolean;
   status_code: number;
@@ -58,9 +64,66 @@ interface PortalResponse {
 const formatVnd = (amount: number) =>
   new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(amount);
 
+const isFinanceData = (value: unknown): value is FinanceData => {
+  if (typeof value !== 'object' || value === null) {
+    return false;
+  }
+
+  return (
+    'student_id' in value &&
+    typeof value.student_id === 'string' &&
+    'semester' in value &&
+    typeof value.semester === 'string' &&
+    'total' in value &&
+    typeof value.total === 'number' &&
+    'paid' in value &&
+    typeof value.paid === 'number' &&
+    'remaining' in value &&
+    typeof value.remaining === 'number' &&
+    'status' in value &&
+    (value.status === 'PAID' || value.status === 'PARTIAL' || value.status === 'UNPAID') &&
+    'transactions' in value &&
+    Array.isArray(value.transactions) &&
+    value.transactions.every(
+      (transaction) =>
+        typeof transaction === 'object' &&
+        transaction !== null &&
+        'id' in transaction &&
+        typeof transaction.id === 'number' &&
+        'amount' in transaction &&
+        typeof transaction.amount === 'number' &&
+        'method' in transaction &&
+        typeof transaction.method === 'string' &&
+        'paid_at' in transaction &&
+        typeof transaction.paid_at === 'string' &&
+        'note' in transaction &&
+        typeof transaction.note === 'string',
+    )
+  );
+};
+
+const getPaymentErrorMessage = (value: unknown): string => {
+  if (typeof value !== 'object' || value === null) {
+    return 'PAYMENT_FAILED: Không thể ghi nhận thanh toán.';
+  }
+
+  const error = 'error' in value && typeof value.error === 'string' ? value.error : 'PAYMENT_FAILED';
+  const message =
+    'message' in value && typeof value.message === 'string'
+      ? value.message
+      : 'Không thể ghi nhận thanh toán.';
+  return `${error}: ${message}`;
+};
+
 export default function App() {
   const [studentId, setStudentId] = useState('SV001');
   const [loading, setLoading] = useState(false);
+  const [paymentSubmitting, setPaymentSubmitting] = useState(false);
+  const [paymentAmount, setPaymentAmount] = useState('');
+  const [paymentMethod, setPaymentMethod] = useState('Chuyển khoản VietQR');
+  const [paymentNote, setPaymentNote] = useState('');
+  const [paymentError, setPaymentError] = useState<string | null>(null);
+  const [paymentSuccess, setPaymentSuccess] = useState<string | null>(null);
   const [inputError, setInputError] = useState<string | null>(null);
   const [result, setResult] = useState<PortalResponse | null>(null);
   const [services, setServices] = useState<ServiceHealth[]>([]);
@@ -87,6 +150,8 @@ export default function App() {
   const runSearch = async (targetId: string) => {
     setLoading(true);
     setInputError(null);
+    setPaymentError(null);
+    setPaymentSuccess(null);
     setResult(null);
     try {
       const res = await fetch(`/api/portal/students/${encodeURIComponent(targetId.trim())}`);
@@ -107,6 +172,71 @@ export default function App() {
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
     runSearch(studentId);
+  };
+
+  const handlePaymentSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    const finance = result?.finance.data;
+    if (!finance) {
+      setPaymentError('Không có thông tin học phí để ghi nhận thanh toán.');
+      return;
+    }
+
+    const amount = Number(paymentAmount);
+    if (!Number.isSafeInteger(amount) || amount <= 0 || amount > finance.remaining) {
+      setPaymentError(`Số tiền phải là số nguyên dương và không vượt quá ${formatVnd(finance.remaining)}.`);
+      setPaymentSuccess(null);
+      return;
+    }
+
+    setPaymentSubmitting(true);
+    setPaymentError(null);
+    setPaymentSuccess(null);
+
+    const payment: TuitionPayment = {
+      amount,
+      method: paymentMethod,
+      note: paymentNote.trim(),
+    };
+
+    try {
+      const response = await fetch(
+        `/api/portal/tuition/${encodeURIComponent(finance.student_id)}/payments`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payment),
+        },
+      );
+      const body: unknown = await response.json();
+
+      if (!response.ok) {
+        setPaymentError(getPaymentErrorMessage(body));
+        return;
+      }
+
+      if (!isFinanceData(body)) {
+        setPaymentError('Finance API trả về dữ liệu học phí không hợp lệ.');
+        return;
+      }
+
+      setResult((current) =>
+        current
+          ? {
+              ...current,
+              finance: { ...current.finance, data: body },
+            }
+          : current,
+      );
+      setPaymentAmount('');
+      setPaymentNote('');
+      setPaymentSuccess('Đã ghi nhận giao dịch thanh toán.');
+    } catch {
+      setPaymentError('Không thể kết nối tới Portal BFF để ghi nhận thanh toán.');
+    } finally {
+      setPaymentSubmitting(false);
+      fetchStatus();
+    }
   };
 
   return (
@@ -224,6 +354,55 @@ export default function App() {
                       </div>
                     ))}
                   </div>
+
+                  {paymentError && <div className="alert-error payment-alert">{paymentError}</div>}
+                  {paymentSuccess && <div className="alert-success">{paymentSuccess}</div>}
+
+                  {result.finance.data.remaining > 0 && (
+                    <form className="payment-form" onSubmit={handlePaymentSubmit}>
+                      <h3>Đóng học phí</h3>
+                      <p className="payment-demo-note">
+                        Giao dịch mô phỏng: hệ thống chỉ ghi nhận vào Finance API, chưa kết nối cổng thanh toán thật.
+                      </p>
+                      <label>
+                        Số tiền (VND)
+                        <input
+                          type="number"
+                          min="1"
+                          max={result.finance.data.remaining}
+                          step="1"
+                          required
+                          value={paymentAmount}
+                          onChange={(e) => setPaymentAmount(e.target.value)}
+                          disabled={paymentSubmitting}
+                        />
+                      </label>
+                      <label>
+                        Phương thức thanh toán
+                        <select
+                          value={paymentMethod}
+                          onChange={(e) => setPaymentMethod(e.target.value)}
+                          disabled={paymentSubmitting}
+                        >
+                          <option>Chuyển khoản VietQR</option>
+                          <option>Ví MoMo</option>
+                          <option>Tiền mặt</option>
+                        </select>
+                      </label>
+                      <label>
+                        Ghi chú (không bắt buộc)
+                        <input
+                          type="text"
+                          value={paymentNote}
+                          onChange={(e) => setPaymentNote(e.target.value)}
+                          disabled={paymentSubmitting}
+                        />
+                      </label>
+                      <button className="payment-submit" type="submit" disabled={paymentSubmitting}>
+                        {paymentSubmitting ? 'Đang ghi nhận...' : 'Ghi nhận thanh toán'}
+                      </button>
+                    </form>
+                  )}
                 </>
               ) : (
                 <div className="alert-error">
