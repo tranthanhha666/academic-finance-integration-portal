@@ -110,6 +110,84 @@ export class ResilientServiceClient {
     }
   }
 
+  async postJson<T>(path: string, body: unknown, correlationId: string): Promise<ServiceCallResult<T>> {
+    const start = performance.now();
+
+    if (!this.circuitBreaker.canExecute()) {
+      const err = new CircuitOpenError(this.serviceName);
+      return {
+        ok: false,
+        status_code: 503,
+        latency_ms: 0,
+        circuit_state: this.circuitBreaker.snapshot().state,
+        data: null,
+        error: { error: 'CIRCUIT_OPEN', message: err.message },
+      };
+    }
+
+    try {
+      const response = await fetch(`${this.baseUrl}${path}`, {
+        method: 'POST',
+        headers: {
+          Accept: 'application/json',
+          'Content-Type': 'application/json',
+          'X-Correlation-ID': correlationId,
+        },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(this.timeoutMs),
+      });
+      const responseBody = (await response.json()) as T & { error?: string; message?: string };
+      const latencyMs = Number((performance.now() - start).toFixed(2));
+
+      if (response.status >= 500) {
+        this.circuitBreaker.recordFailure();
+      } else {
+        this.circuitBreaker.recordSuccess();
+      }
+
+      if (response.ok) {
+        return {
+          ok: true,
+          status_code: response.status,
+          latency_ms: latencyMs,
+          circuit_state: this.circuitBreaker.snapshot().state,
+          data: responseBody,
+          error: null,
+        };
+      }
+
+      return {
+        ok: false,
+        status_code: response.status,
+        latency_ms: latencyMs,
+        circuit_state: this.circuitBreaker.snapshot().state,
+        data: null,
+        error: {
+          error: responseBody.error ?? 'UPSTREAM_ERROR',
+          message: responseBody.message ?? `Lỗi HTTP ${response.status} từ ${this.serviceName}.`,
+        },
+      };
+    } catch (err) {
+      const latencyMs = Number((performance.now() - start).toFixed(2));
+      this.circuitBreaker.recordFailure();
+      const isTimeout = err instanceof Error && err.name === 'TimeoutError';
+
+      return {
+        ok: false,
+        status_code: isTimeout ? 504 : 503,
+        latency_ms: latencyMs,
+        circuit_state: this.circuitBreaker.snapshot().state,
+        data: null,
+        error: {
+          error: isTimeout ? 'GATEWAY_TIMEOUT' : 'SERVICE_UNAVAILABLE',
+          message: isTimeout
+            ? `${this.serviceName} phản hồi quá thời gian (${this.timeoutMs}ms).`
+            : `Không thể kết nối tới ${this.serviceName} (${this.baseUrl}).`,
+        },
+      };
+    }
+  }
+
   async checkHealth(): Promise<{
     service: string;
     url: string;
