@@ -24,6 +24,8 @@ Tài liệu này là chuẩn chung để cả nhóm 4 người code song song **
 ### Finance API (`http://localhost:5002`)
 - `GET /api/health` — Kiểm tra trạng thái service (`{"status": "ok", "service": "finance-api"}`)
 - `GET /api/tuition/{student_id}` — Lấy thông tin học phí 1 sinh viên
+- `POST /api/tuition` — Tạo tài khoản học phí cho một mã sinh viên
+- `GET /api/tuition/summary` — Thống kê tài khoản và công nợ học phí
 
 ---
 
@@ -84,6 +86,40 @@ Tài liệu này là chuẩn chung để cả nhóm 4 người code song song **
 ```
 
 ---
+
+### 4.3. Finance API — `POST /api/tuition` (HTTP `201 Created`)
+
+Gửi JSON với `student_id` theo định dạng `SVxxx`, `semester` là chuỗi có nội dung và `total` là số nguyên không âm tính bằng VND.
+
+```json
+{
+  "student_id": "SV005",
+  "semester": "HK1-2026-2027",
+  "total": 12000000
+}
+```
+
+Mỗi mã sinh viên có một tài khoản Finance. Phản hồi `201` có cùng cấu trúc với GET chi tiết, kèm `transactions: []`, `paid: 0` và `remaining` bằng `total`. Trạng thái ban đầu là `UNPAID` khi `total > 0`, hoặc `PAID` khi `total = 0`.
+
+- `400 INVALID_TUITION_ACCOUNT_BODY` khi JSON hoặc giá trị trường sai.
+- `409 TUITION_ACCOUNT_ALREADY_EXISTS` khi mã đã có tài khoản. Tài khoản cũ giữ nguyên.
+
+### 4.4. Finance API — `GET /api/tuition/summary` (HTTP `200 OK`)
+
+Ví dụ trên dữ liệu mẫu ban đầu:
+
+```json
+{
+, "paid_count": 2,
+  "partial_count": 1,
+  "unpaid_count": 1,
+  "total_due": 45000000,
+  "total_paid": 28000000,
+  "total_remaining": 17000000
+}
+```
+
+`total_students` đếm tài khoản trong Finance. Ba trường `*_count` đếm tài khoản theo trạng thái. `total_due`, `total_paid` và `total_remaining` lần lượt là tổng tiền phải thu, đã thu và còn nợ tính bằng VND. Khi chưa có tài khoản, các trường đều bằng 0.
 
 ## 5. Cấu trúc JSON Lỗi (Dùng chung cho cả 2 API)
 
