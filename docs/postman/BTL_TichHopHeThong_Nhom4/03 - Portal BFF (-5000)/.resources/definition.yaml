@@ -1,0 +1,4 @@
+$kind: collection
+name: 03 - Portal BFF (:5000)
+description: "Kiểm thử cổng tổng hợp Portal BFF: kiểm tra sức khỏe toàn hệ thống, tổng hợp dữ liệu song song, xử lý lệch dữ liệu (SV004), validate đầu vào và chuyển tiếp thanh toán."
+order: 3000

@@ -1,0 +1,29 @@
+$kind: http-request
+name: POST Tạo sinh viên sai định dạng payload (400 Bad Request)
+description: Kiểm tra Zod validation khi gửi email sai định dạng và GPA vượt quá 4.0.
+url: "{{academicUrl}}/api/students"
+method: POST
+headers:
+  X-Correlation-ID: postman-{{$guid}}
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "student_id": "SV888",
+      "full_name": "A",
+      "dob": "2004/01/01",
+      "class_name": "CNTT-K18A",
+      "major": "CNTT",
+      "email": "khong-phai-email",
+      "gpa": 5.0
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status code is 400", () => pm.response.to.have.status(400));
+      pm.test("Error code is INVALID_STUDENT_PAYLOAD", () => {
+        pm.expect(pm.response.json().error).to.eql("INVALID_STUDENT_PAYLOAD");
+      });
+    language: text/javascript
+order: 9000

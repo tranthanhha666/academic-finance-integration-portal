@@ -1,0 +1,19 @@
+$kind: http-request
+name: GET Tổng hợp ABC — Sai định dạng bị chặn tại BFF (400 Bad Request)
+description: Portal BFF tự validate đầu vào ngay tại cổng, trả 400 INVALID_STUDENT_ID mà không cần gọi xuống Academic/Finance.
+url: "{{portalUrl}}/api/portal/students/ABC"
+method: GET
+headers:
+  X-Correlation-ID: postman-{{$guid}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status code is 400", () => pm.response.to.have.status(400));
+      pm.test("Has X-Correlation-ID header", () => pm.response.to.have.header("x-correlation-id"));
+      pm.test("Error code is INVALID_STUDENT_ID", () => {
+        const json = pm.response.json();
+        pm.expect(json.error).to.eql("INVALID_STUDENT_ID");
+        pm.expect(json.correlation_id).to.be.a("string");
+      });
+    language: text/javascript
+order: 5000

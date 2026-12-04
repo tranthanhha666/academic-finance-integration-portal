@@ -1,0 +1,19 @@
+$kind: http-request
+description: Lấy toàn bộ danh sách sinh viên có phân trang mặc định.
+url: "{{academicUrl}}/api/students"
+method: GET
+headers:
+  X-Correlation-ID: postman-{{$guid}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status code is 200", () => pm.response.to.have.status(200));
+      pm.test("Has X-Correlation-ID header", () => pm.response.to.have.header("x-correlation-id"));
+      pm.test("Response has paginated structure", () => {
+        const json = pm.response.json();
+        pm.expect(json.items).to.be.an("array");
+        pm.expect(json.total).to.be.a("number").and.at.least(3);
+        pm.expect(json.page).to.eql(1);
+      });
+    language: text/javascript
+order: 2000

@@ -1,0 +1,18 @@
+$kind: http-request
+description: "Trường hợp không tìm thấy dữ liệu: mã đúng định dạng SVxxx nhưng không có trong academic.db."
+url: "{{academicUrl}}/api/students/SV999"
+method: GET
+headers:
+  X-Correlation-ID: postman-{{$guid}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status code is 404", () => pm.response.to.have.status(404));
+      pm.test("Has X-Correlation-ID header", () => pm.response.to.have.header("x-correlation-id"));
+      pm.test("Error code is STUDENT_NOT_FOUND", () => {
+        const json = pm.response.json();
+        pm.expect(json.error).to.eql("STUDENT_NOT_FOUND");
+        pm.expect(json.message).to.be.a("string").and.not.be.empty;
+      });
+    language: text/javascript
+order: 6000

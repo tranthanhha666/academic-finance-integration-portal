@@ -1,0 +1,28 @@
+$kind: http-request
+name: B4. POST Khởi tạo tài khoản học phí trên Finance API (201 Created)
+description: Khởi tạo công nợ học phí 10.000.000 VND cho sinh viên vừa tạo ở bước 1.
+url: "{{financeUrl}}/api/tuition"
+method: POST
+headers:
+  X-Correlation-ID: postman-{{$guid}}
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "student_id": "{{e2eStudentId}}",
+      "semester": "HK1-2026-2027",
+      "total": 10000000
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status code is 201", () => pm.response.to.have.status(201));
+      pm.test("Initial status is UNPAID with full remaining", () => {
+        const json = pm.response.json();
+        pm.expect(json.status).to.eql("UNPAID");
+        pm.expect(json.paid).to.eql(0);
+        pm.expect(json.remaining).to.eql(10000000);
+      });
+    language: text/javascript
+order: 4000

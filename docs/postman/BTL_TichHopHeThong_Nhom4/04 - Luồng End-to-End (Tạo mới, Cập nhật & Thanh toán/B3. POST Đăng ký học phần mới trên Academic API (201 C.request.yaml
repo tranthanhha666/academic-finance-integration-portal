@@ -1,0 +1,28 @@
+$kind: http-request
+name: B3. POST Đăng ký học phần mới trên Academic API (201 Created)
+description: Đăng ký học phần INT3401 cho sinh viên vừa tạo.
+url: "{{academicUrl}}/api/students/{{e2eStudentId}}/enrollments"
+method: POST
+headers:
+  X-Correlation-ID: postman-{{$guid}}
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "course_code": "INT3401",
+      "course_name": "Nhập môn Tích hợp Hệ thống",
+      "credits": 3,
+      "grade": 9.0
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status code is 201", () => pm.response.to.have.status(201));
+      pm.test("Enrollment added to student profile", () => {
+        const json = pm.response.json();
+        pm.expect(json.enrollments).to.be.an("array").with.lengthOf(1);
+        pm.expect(json.enrollments[0].course_code).to.eql("INT3401");
+      });
+    language: text/javascript
+order: 3000

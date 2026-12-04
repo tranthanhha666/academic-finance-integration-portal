@@ -1,0 +1,4 @@
+$kind: collection
+name: 02 - Finance API (:5002)
+description: Kiểm thử dịch vụ Finance API (tra cứu công nợ học phí, thống kê, đóng học phí, kiểm tra vượt mức).
+order: 2000

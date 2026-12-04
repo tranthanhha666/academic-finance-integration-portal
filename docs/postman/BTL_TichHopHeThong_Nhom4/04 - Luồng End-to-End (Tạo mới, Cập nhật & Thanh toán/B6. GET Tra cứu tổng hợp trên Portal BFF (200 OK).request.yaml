@@ -1,0 +1,20 @@
+$kind: http-request
+description: Xác nhận Portal BFF tổng hợp thành công cả dữ liệu Academic (kèm học phần INT3401) lẫn Finance (trạng thái PAID) của sinh viên mới.
+url: "{{portalUrl}}/api/portal/students/{{e2eStudentId}}"
+method: GET
+headers:
+  X-Correlation-ID: postman-{{$guid}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status code is 200", () => pm.response.to.have.status(200));
+      pm.test("Aggregated profile and paid tuition match", () => {
+        const json = pm.response.json();
+        pm.expect(json.academic.ok).to.eql(true);
+        pm.expect(json.academic.data.class_name).to.eql("CNTT-K18A");
+        pm.expect(json.academic.data.enrollments.length).to.eql(1);
+        pm.expect(json.finance.ok).to.eql(true);
+        pm.expect(json.finance.data.status).to.eql("PAID");
+      });
+    language: text/javascript
+order: 6000

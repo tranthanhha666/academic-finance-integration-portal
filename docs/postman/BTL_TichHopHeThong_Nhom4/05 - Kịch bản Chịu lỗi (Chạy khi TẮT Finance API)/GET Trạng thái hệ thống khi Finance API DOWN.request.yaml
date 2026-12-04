@@ -1,0 +1,17 @@
+$kind: http-request
+description: "Kiểm tra thanh trạng thái báo academic-api: up = true, finance-api: up = false cùng trạng thái circuit breaker hiện tại."
+url: "{{portalUrl}}/api/system/status"
+method: GET
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status code is 200", () => pm.response.to.have.status(200));
+      pm.test("Academic is UP and Finance is DOWN", () => {
+        const json = pm.response.json();
+        const acad = json.services.find(s => s.service === "academic-api");
+        const fin = json.services.find(s => s.service === "finance-api");
+        pm.expect(acad.up).to.eql(true);
+        pm.expect(fin.up).to.eql(false);
+      });
+    language: text/javascript
+order: 2000

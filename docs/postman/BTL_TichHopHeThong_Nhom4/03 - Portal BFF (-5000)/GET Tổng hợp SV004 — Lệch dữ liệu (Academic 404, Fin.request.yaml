@@ -1,0 +1,23 @@
+$kind: http-request
+name: GET Tổng hợp SV004 — Lệch dữ liệu (Academic 404, Finance 200)
+description: "Kịch bản 1 (Lệch dữ liệu): SV004 chưa có trong academic.db nhưng đã có trong finance.db. Portal vẫn trả HTTP 200, hiển thị lỗi cục bộ ở thẻ Academic và vẫn trả đủ học phí Finance."
+url: "{{portalUrl}}/api/portal/students/SV004"
+method: GET
+headers:
+  X-Correlation-ID: postman-{{$guid}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status code is 200", () => pm.response.to.have.status(200));
+      pm.test("Has X-Correlation-ID header", () => pm.response.to.have.header("x-correlation-id"));
+      pm.test("Academic returns 404 STUDENT_NOT_FOUND while Finance returns 200 PAID", () => {
+        const json = pm.response.json();
+        pm.expect(json.academic.ok).to.eql(false);
+        pm.expect(json.academic.status_code).to.eql(404);
+        pm.expect(json.academic.error.error).to.eql("STUDENT_NOT_FOUND");
+        pm.expect(json.finance.ok).to.eql(true);
+        pm.expect(json.finance.status_code).to.eql(200);
+        pm.expect(json.finance.data.status).to.eql("PAID");
+      });
+    language: text/javascript
+order: 3000

@@ -1,0 +1,17 @@
+$kind: http-request
+description: "Trường hợp dữ liệu đầu vào không hợp lệ: không khớp regex ^SV\\d{3}$."
+url: "{{academicUrl}}/api/students/ABC"
+method: GET
+headers:
+  X-Correlation-ID: postman-{{$guid}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status code is 400", () => pm.response.to.have.status(400));
+      pm.test("Has X-Correlation-ID header", () => pm.response.to.have.header("x-correlation-id"));
+      pm.test("Error code is INVALID_STUDENT_ID", () => {
+        const json = pm.response.json();
+        pm.expect(json.error).to.eql("INVALID_STUDENT_ID");
+      });
+    language: text/javascript
+order: 7000

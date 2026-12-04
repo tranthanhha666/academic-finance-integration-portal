@@ -1,0 +1,26 @@
+$kind: http-request
+description: Cập nhật lớp hành chính, GPA và tín chỉ tích lũy cho sinh viên vừa tạo.
+url: "{{academicUrl}}/api/students/{{e2eStudentId}}"
+method: PATCH
+headers:
+  X-Correlation-ID: postman-{{$guid}}
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "class_name": "CNTT-K18A",
+      "gpa": 3.65,
+      "credits_completed": 90
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status code is 200", () => pm.response.to.have.status(200));
+      pm.test("Student fields updated", () => {
+        const json = pm.response.json();
+        pm.expect(json.class_name).to.eql("CNTT-K18A");
+        pm.expect(json.gpa).to.eql(3.65);
+      });
+    language: text/javascript
+order: 2000
