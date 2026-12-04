@@ -25,6 +25,14 @@ export interface StudentDetailRecord extends StudentRecord {
   enrollments: EnrollmentRecord[];
 }
 
+export interface AcademicSummary {
+  total_students: number;
+  active_count: number;
+  reserved_count: number;
+  graduated_count: number;
+  average_gpa: number;
+}
+
 export interface ListStudentsFilter {
   q?: string;
   status?: string;
@@ -50,6 +58,18 @@ export interface UpdateStudentInput {
   gpa?: number;
   credits_completed?: number;
 }
+
+export interface CreateEnrollmentInput {
+  course_code: string;
+  course_name: string;
+  credits: number;
+  grade: number | null;
+}
+
+export type AddEnrollmentResult =
+  | { kind: 'created'; student: StudentDetailRecord }
+  | { kind: 'not-found' }
+  | { kind: 'duplicate-course' };
 
 export class StudentRepository {
   constructor(private readonly db: DatabaseSync) {}
@@ -81,6 +101,22 @@ export class StudentRepository {
       .all(...params, filter.limit, offset) as unknown as StudentRecord[];
 
     return { items, total: countRow.count };
+  }
+
+  getSummary(): AcademicSummary {
+    const row = this.db
+      .prepare(
+        `SELECT
+          COUNT(*) AS total_students,
+          COALESCE(SUM(CASE WHEN academic_status = 'Đang học' THEN 1 ELSE 0 END), 0) AS active_count,
+          COALESCE(SUM(CASE WHEN academic_status = 'Bảo lưu' THEN 1 ELSE 0 END), 0) AS reserved_count,
+          COALESCE(SUM(CASE WHEN academic_status = 'Đã tốt nghiệp' THEN 1 ELSE 0 END), 0) AS graduated_count,
+          COALESCE(ROUND(AVG(gpa), 2), 0) AS average_gpa
+        FROM students`,
+      )
+      .get() as unknown as AcademicSummary;
+
+    return row;
   }
 
   findById(studentId: string): StudentDetailRecord | null {
@@ -152,5 +188,45 @@ export class StudentRepository {
     }
 
     return this.findById(studentId);
+  }
+
+  addEnrollment(studentId: string, input: CreateEnrollmentInput): AddEnrollmentResult {
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      const student = this.db
+        .prepare('SELECT student_id FROM students WHERE student_id = ?')
+        .get(studentId) as { student_id: string } | undefined;
+
+      if (!student) {
+        this.db.exec('ROLLBACK');
+        return { kind: 'not-found' };
+      }
+
+      const existingCourse = this.db
+        .prepare('SELECT id FROM enrollments WHERE student_id = ? AND course_code = ?')
+        .get(studentId, input.course_code) as { id: number } | undefined;
+
+      if (existingCourse) {
+        this.db.exec('ROLLBACK');
+        return { kind: 'duplicate-course' };
+      }
+
+      this.db
+        .prepare(
+          'INSERT INTO enrollments (student_id, course_code, course_name, credits, grade) VALUES (?, ?, ?, ?, ?)',
+        )
+        .run(studentId, input.course_code, input.course_name, input.credits, input.grade);
+
+      const updated = this.findById(studentId);
+      if (!updated) {
+        throw new Error('Student disappeared during enrollment');
+      }
+
+      this.db.exec('COMMIT');
+      return { kind: 'created', student: updated };
+    } catch (error) {
+      this.db.exec('ROLLBACK');
+      throw error;
+    }
   }
 }

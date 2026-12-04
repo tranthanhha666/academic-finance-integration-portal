@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import {
   StudentRepository,
+  type AcademicSummary,
   type StudentDetailRecord,
   type StudentRecord,
 } from '../repositories/student.repository.js';
@@ -32,6 +33,13 @@ export const updateStudentSchema = z
     message: 'Cần cung cấp ít nhất một trường để cập nhật.',
   });
 
+export const createEnrollmentSchema = z.object({
+  course_code: z.string().trim().regex(/^[A-Z]{2,5}\d{3,4}$/, 'Mã học phần không hợp lệ (vd: INT3401).'),
+  course_name: z.string().trim().min(2, 'Tên học phần phải có ít nhất 2 ký tự.'),
+  credits: z.number().int().min(1).max(10),
+  grade: z.number().min(0).max(10).nullable().optional().default(null),
+});
+
 export class DomainError extends Error {
   constructor(
     public readonly statusCode: number,
@@ -44,6 +52,18 @@ export class DomainError extends Error {
 
 export class StudentService {
   constructor(private readonly repo: StudentRepository) {}
+
+  private parseStudentId(rawId: string): string {
+    const parsed = studentIdSchema.safeParse(rawId);
+    if (!parsed.success) {
+      throw new DomainError(
+        400,
+        'INVALID_STUDENT_ID',
+        parsed.error.issues[0]?.message ?? 'Mã sinh viên không hợp lệ.',
+      );
+    }
+    return parsed.data;
+  }
 
   listStudents(query: {
     q?: string;
@@ -62,22 +82,18 @@ export class StudentService {
     return { items, total, page, limit };
   }
 
-  getStudentById(rawId: string): StudentDetailRecord {
-    const parsed = studentIdSchema.safeParse(rawId);
-    if (!parsed.success) {
-      throw new DomainError(
-        400,
-        'INVALID_STUDENT_ID',
-        parsed.error.issues[0]?.message ?? 'Mã sinh viên không hợp lệ.',
-      );
-    }
+  getSummary(): AcademicSummary {
+    return this.repo.getSummary();
+  }
 
-    const student = this.repo.findById(parsed.data);
+  getStudentById(rawId: string): StudentDetailRecord {
+    const studentId = this.parseStudentId(rawId);
+    const student = this.repo.findById(studentId);
     if (!student) {
       throw new DomainError(
         404,
         'STUDENT_NOT_FOUND',
-        `Không tìm thấy thông tin sinh viên ${parsed.data}.`,
+        `Không tìm thấy thông tin sinh viên ${studentId}.`,
       );
     }
 
@@ -107,15 +123,7 @@ export class StudentService {
   }
 
   updateStudent(rawId: string, payload: unknown): StudentDetailRecord {
-    const idParsed = studentIdSchema.safeParse(rawId);
-    if (!idParsed.success) {
-      throw new DomainError(
-        400,
-        'INVALID_STUDENT_ID',
-        idParsed.error.issues[0]?.message ?? 'Mã sinh viên không hợp lệ.',
-      );
-    }
-
+    const studentId = this.parseStudentId(rawId);
     const bodyParsed = updateStudentSchema.safeParse(payload);
     if (!bodyParsed.success) {
       throw new DomainError(
@@ -125,15 +133,45 @@ export class StudentService {
       );
     }
 
-    const existing = this.repo.findById(idParsed.data);
+    const existing = this.repo.findById(studentId);
     if (!existing) {
       throw new DomainError(
         404,
         'STUDENT_NOT_FOUND',
-        `Không tìm thấy thông tin sinh viên ${idParsed.data}.`,
+        `Không tìm thấy thông tin sinh viên ${studentId}.`,
       );
     }
 
-    return this.repo.update(idParsed.data, bodyParsed.data)!;
+    return this.repo.update(studentId, bodyParsed.data)!;
+  }
+
+  addEnrollment(rawId: string, payload: unknown): StudentDetailRecord {
+    const studentId = this.parseStudentId(rawId);
+    const parsed = createEnrollmentSchema.safeParse(payload);
+    if (!parsed.success) {
+      throw new DomainError(
+        400,
+        'INVALID_ENROLLMENT_BODY',
+        parsed.error.issues[0]?.message ?? 'Dữ liệu đăng ký học phần không hợp lệ.',
+      );
+    }
+
+    const result = this.repo.addEnrollment(studentId, parsed.data);
+    switch (result.kind) {
+      case 'not-found':
+        throw new DomainError(
+          404,
+          'STUDENT_NOT_FOUND',
+          `Không tìm thấy thông tin sinh viên ${studentId}.`,
+        );
+      case 'duplicate-course':
+        throw new DomainError(
+          409,
+          'ENROLLMENT_ALREADY_EXISTS',
+          `Sinh viên ${studentId} đã đăng ký học phần ${parsed.data.course_code}.`,
+        );
+      case 'created':
+        return result.student;
+    }
   }
 }
