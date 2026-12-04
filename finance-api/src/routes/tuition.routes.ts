@@ -18,6 +18,17 @@ export function registerTuitionRoutes(app: FastifyInstance, service: TuitionServ
     }),
   );
 
+  app.get(
+    '/api/tuition/summary',
+    {
+      schema: {
+        tags: ['Finance'],
+        summary: 'Thống kê số tài khoản và công nợ học phí',
+      },
+    },
+    async () => service.getSummary(),
+  );
+
   app.get<{ Params: { id: string } }>(
     '/api/tuition/:id',
     {
@@ -45,6 +56,34 @@ export function registerTuitionRoutes(app: FastifyInstance, service: TuitionServ
         }
         throw err;
       }
+    },
+  );
+
+  app.post<{ Body: unknown }>(
+    '/api/tuition',
+    {
+      schema: {
+        tags: ['Finance'],
+        summary: 'Tạo tài khoản học phí',
+      },
+      errorHandler(error, _request, reply) {
+        if (error instanceof DomainError) {
+          return reply.status(error.statusCode).send({
+            error: error.errorCode,
+            message: error.message,
+          });
+        }
+        if (error.code === 'FST_ERR_CTP_INVALID_JSON_BODY' || error.code === 'FST_ERR_CTP_EMPTY_JSON_BODY') {
+          return reply.status(400).send({
+            error: 'INVALID_TUITION_ACCOUNT_BODY',
+            message: 'Nội dung yêu cầu phải là JSON hợp lệ.',
+          });
+        }
+        throw error;
+      },
+    },
+    async (request, reply) => {
+      return reply.status(201).send(service.createAccount(request.body));
     },
   );
 

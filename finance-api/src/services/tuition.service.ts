@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { TuitionRepository, type TuitionRecord } from '../repositories/tuition.repository.js';
+import { TuitionRepository, type TuitionRecord, type TuitionSummary } from '../repositories/tuition.repository.js';
 
 export const studentIdSchema = z
   .string()
@@ -9,6 +9,12 @@ const paymentSchema = z.object({
   amount: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
   method: z.string().trim().min(1),
   note: z.string().default(''),
+});
+
+const accountSchema = z.object({
+  student_id: studentIdSchema,
+  semester: z.string().trim().min(1),
+  total: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
 });
 
 export class DomainError extends Error {
@@ -23,6 +29,10 @@ export class DomainError extends Error {
 
 export class TuitionService {
   constructor(private readonly repo: TuitionRepository) {}
+
+  getSummary(): TuitionSummary {
+    return this.repo.getSummary();
+  }
 
   private parseStudentId(rawId: string): string {
     const parsed = studentIdSchema.safeParse(rawId);
@@ -52,6 +62,26 @@ export class TuitionService {
       throw this.tuitionNotFound(studentId);
     }
 
+    return tuition;
+  }
+
+  createAccount(body: unknown): TuitionRecord {
+    const account = accountSchema.safeParse(body);
+    if (!account.success) {
+      throw new DomainError(
+        400,
+        'INVALID_TUITION_ACCOUNT_BODY',
+        'Cần mã sinh viên hợp lệ, học kỳ có nội dung và tổng học phí là số nguyên không âm.',
+      );
+    }
+    const tuition = this.repo.createAccount(account.data);
+    if (!tuition) {
+      throw new DomainError(
+        409,
+        'TUITION_ACCOUNT_ALREADY_EXISTS',
+        `Mã ${account.data.student_id} đã có tài khoản học phí.`,
+      );
+    }
     return tuition;
   }
 

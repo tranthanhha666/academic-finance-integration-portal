@@ -92,4 +92,52 @@ describe('Finance API - TuitionService', () => {
         && error.statusCode === 404 && error.errorCode === 'TUITION_NOT_FOUND',
     );
   });
+
+  it('tạo tài khoản và từ chối tạo trùng mà không đổi dữ liệu', () => {
+    const input = { student_id: 'SV005', semester: 'HK1-2026-2027', total: 12_000_000 };
+    const created = service.createAccount(input);
+    assert.deepEqual(created, {
+      ...input, paid: 0, remaining: input.total, status: 'UNPAID', transactions: [],
+    });
+    assert.throws(
+      () => service.createAccount({ ...input, total: 1 }),
+      (error: unknown) => error instanceof DomainError
+        && error.statusCode === 409 && error.errorCode === 'TUITION_ACCOUNT_ALREADY_EXISTS',
+    );
+    assert.deepEqual(service.getTuitionByStudentId('SV005'), created);
+  });
+
+  it('từ chối dữ liệu tạo tài khoản sai', () => {
+    const input = { student_id: 'SV005', semester: 'HK1-2026-2027', total: 12_000_000 };
+    for (const body of [
+      { ...input, student_id: 'SV01' },
+      { ...input, semester: ' ' },
+      { ...input, total: -1 },
+      { ...input, total: 1.5 },
+    ]) {
+      assert.throws(
+        () => service.createAccount(body),
+        (error: unknown) => error instanceof DomainError
+          && error.statusCode === 400 && error.errorCode === 'INVALID_TUITION_ACCOUNT_BODY',
+      );
+    }
+    assert.equal(service.getSummary().total_students, 4);
+  });
+
+  it('cập nhật thống kê sau khi tạo tài khoản và ghi thanh toán', () => {
+    const baseline = {
+      total_students: 4, paid_count: 2, partial_count: 1, unpaid_count: 1,
+      total_due: 45_000_000, total_paid: 28_000_000, total_remaining: 17_000_000,
+    };
+    assert.deepEqual({ ...service.getSummary() }, baseline);
+    service.createAccount({ student_id: 'SV005', semester: 'HK1-2026-2027', total: 12_000_000 });
+    const afterCreation = {
+      ...baseline, total_students: 5, unpaid_count: 2, total_due: 57_000_000, total_remaining: 29_000_000,
+    };
+    assert.deepEqual({ ...service.getSummary() }, afterCreation);
+    service.recordPayment('SV002', payment);
+    assert.deepEqual({ ...service.getSummary() }, {
+      ...afterCreation, paid_count: 3, partial_count: 0, total_paid: 35_000_000, total_remaining: 22_000_000,
+    });
+  });
 });
