@@ -13,6 +13,7 @@ Hệ thống tích hợp theo kiến trúc **TypeScript Microservices + BFF Aggr
 BTL_NMTHHT/
 ├── API_CONTRACT.md              # Hợp đồng API & dữ liệu mẫu dùng chung
 ├── README.md                    # Hướng dẫn cài đặt, chạy hệ thống & phân công nhóm
+├── TEAM_GUIDE.md                # Hướng dẫn chi tiết công việc từng thành viên
 ├── package.json                 # Monorepo workspaces
 ├── academic-api/                # Microservice Học vụ (cổng 5001, SQLite riêng)
 ├── finance-api/                 # Microservice Tài chính (cổng 5002, SQLite riêng)
@@ -39,6 +40,7 @@ BTL_NMTHHT/
 ### Bước 1: Cài đặt thư viện & build toàn bộ workspace
 ```powershell
 npm install
+npm install --prefix portal/web
 npm run build
 ```
 
@@ -65,6 +67,36 @@ npm run start:portal
 - **Portal Web:** http://localhost:5000
 - **Academic Swagger UI:** http://localhost:5001/docs
 - **Finance Swagger UI:** http://localhost:5002/docs
+
+### Bước 4: Chạy kiểm thử tự động (Unit & Integration Tests)
+```powershell
+npm test --workspace=academic-api
+npm test --workspace=finance-api
+npm test --workspace=portal
+```
+
+### Chạy và kiểm thử riêng Academic API
+
+Từ thư mục gốc, dùng Node.js 24 và npm:
+
+```powershell
+npm run build --workspace=academic-api
+npm test --workspace=academic-api
+npm run start:academic
+```
+
+Để chạy thử riêng với SQLite trong bộ nhớ trên cổng `5011`:
+
+```powershell
+$env:HOST = '127.0.0.1'
+$env:PORT = '5011'
+$env:ACADEMIC_DB_PATH = ':memory:'
+npm run start:academic
+```
+
+- `GET http://127.0.0.1:5011/api/students/summary` — Thống kê sinh viên theo trạng thái và GPA trung bình.
+- `GET http://127.0.0.1:5011/api/students/SV001` — Hồ sơ chi tiết kèm danh sách học phần `enrollments`.
+- `POST http://127.0.0.1:5011/api/students/SV001/enrollments` — Đăng ký thêm học phần (`201 Created`, trả `409 ENROLLMENT_ALREADY_EXISTS` nếu trùng mã học phần).
 
 ### Chạy và kiểm thử riêng Finance API
 
