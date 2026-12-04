@@ -8,7 +8,7 @@ import { StudentService } from './services/student.service.js';
 import { registerTracing } from './plugins/tracing.js';
 import { registerStudentRoutes } from './routes/student.routes.js';
 
-export async function buildAcademicApp() {
+export async function buildAcademicApp(dbPath?: string) {
   const app = Fastify({ logger: false });
 
   await app.register(cors, { origin: true });
@@ -25,7 +25,7 @@ export async function buildAcademicApp() {
 
   registerTracing(app, 'academic-api');
 
-  const db = createAcademicDatabase();
+  const db = createAcademicDatabase(dbPath);
   const repo = new StudentRepository(db);
   const service = new StudentService(repo);
 

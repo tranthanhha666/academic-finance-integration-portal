@@ -18,8 +18,12 @@ Tài liệu này là chuẩn chung để cả nhóm 4 người code song song **
 
 ### Academic API (`http://localhost:5001`)
 - `GET /api/health` — Kiểm tra trạng thái service (`{"status": "ok", "service": "academic-api"}`)
-- `GET /api/students` — Lấy danh sách toàn bộ sinh viên
-- `GET /api/students/{student_id}` — Lấy thông tin chi tiết 1 sinh viên
+- `GET /api/students` — Lấy danh sách sinh viên (hỗ trợ `?q=`, `?status=`, `?page=`, `?limit=`)
+- `GET /api/students/summary` — Thống kê sinh viên theo trạng thái và GPA trung bình
+- `GET /api/students/{student_id}` — Lấy thông tin chi tiết 1 sinh viên kèm học phần `enrollments`
+- `POST /api/students` — Tạo mới hồ sơ sinh viên
+- `PATCH /api/students/{student_id}` — Cập nhật lớp, trạng thái học tập, GPA hoặc số tín chỉ
+- `POST /api/students/{student_id}/enrollments` — Đăng ký thêm học phần cho sinh viên
 
 ### Finance API (`http://localhost:5002`)
 - `GET /api/health` — Kiểm tra trạng thái service (`{"status": "ok", "service": "finance-api"}`)
@@ -128,7 +132,8 @@ Ví dụ trên dữ liệu mẫu ban đầu:
 
 ```json
 {
-, "paid_count": 2,
+  "total_students": 4,
+  "paid_count": 2,
   "partial_count": 1,
   "unpaid_count": 1,
   "total_due": 45000000,
@@ -138,6 +143,15 @@ Ví dụ trên dữ liệu mẫu ban đầu:
 ```
 
 `total_students` đếm tài khoản trong Finance. Ba trường `*_count` đếm tài khoản theo trạng thái. `total_due`, `total_paid` và `total_remaining` lần lượt là tổng tiền phải thu, đã thu và còn nợ tính bằng VND. Khi chưa có tài khoản, các trường đều bằng 0.
+
+---
+
+### 4.6. Academic API — Các endpoint mở rộng (`POST`, `PATCH`, `summary`, `enrollments`)
+
+- **`GET /api/students/summary` (`200 OK`):** Trả về `{ total_students, active_count, reserved_count, graduated_count, average_gpa }`.
+- **`POST /api/students` (`201 Created`):** Tạo mới hồ sơ sinh viên; trả `400 INVALID_STUDENT_PAYLOAD` / `INVALID_JSON_BODY` nếu sai dữ liệu, `409 STUDENT_ALREADY_EXISTS` nếu trùng mã.
+- **`PATCH /api/students/{student_id}` (`200 OK`):** Cập nhật `class_name`, `academic_status`, `gpa`, `credits_completed`; trả `400` hoặc `404 STUDENT_NOT_FOUND`.
+- **`POST /api/students/{student_id}/enrollments` (`201 Created`):** Nhận `{ course_code, course_name, credits, grade? }`, trả về hồ sơ sinh viên kèm danh sách `enrollments` mới; trả `409 ENROLLMENT_ALREADY_EXISTS` nếu sinh viên đã đăng ký mã học phần này.
 
 ## 5. Cấu trúc JSON Lỗi (Dùng chung cho cả 2 API)
 

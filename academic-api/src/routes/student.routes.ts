@@ -1,5 +1,21 @@
-import type { FastifyInstance } from 'fastify';
+import type { FastifyError, FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { DomainError, StudentService } from '../services/student.service.js';
+
+function handleRouteError(error: FastifyError, _request: FastifyRequest, reply: FastifyReply) {
+  if (error instanceof DomainError) {
+    return reply.status(error.statusCode).send({
+      error: error.errorCode,
+      message: error.message,
+    });
+  }
+  if (error.code === 'FST_ERR_CTP_INVALID_JSON_BODY' || error.code === 'FST_ERR_CTP_EMPTY_JSON_BODY') {
+    return reply.status(400).send({
+      error: 'INVALID_JSON_BODY',
+      message: 'Body JSON không hợp lệ hoặc bị bỏ trống.',
+    });
+  }
+  throw error;
+}
 
 export function registerStudentRoutes(app: FastifyInstance, service: StudentService): void {
   app.get(
@@ -38,6 +54,17 @@ export function registerStudentRoutes(app: FastifyInstance, service: StudentServ
     async (request) => service.listStudents(request.query),
   );
 
+  app.get(
+    '/api/students/summary',
+    {
+      schema: {
+        tags: ['Academic'],
+        summary: 'Thống kê số lượng sinh viên theo trạng thái và GPA trung bình',
+      },
+    },
+    async () => service.getSummary(),
+  );
+
   app.get<{ Params: { id: string } }>(
     '/api/students/:id',
     {
@@ -52,20 +79,9 @@ export function registerStudentRoutes(app: FastifyInstance, service: StudentServ
           required: ['id'],
         },
       },
+      errorHandler: handleRouteError,
     },
-    async (request, reply) => {
-      try {
-        return service.getStudentById(request.params.id);
-      } catch (err) {
-        if (err instanceof DomainError) {
-          return reply.status(err.statusCode).send({
-            error: err.errorCode,
-            message: err.message,
-          });
-        }
-        throw err;
-      }
-    },
+    async (request) => service.getStudentById(request.params.id),
   );
 
   app.post(
@@ -75,20 +91,11 @@ export function registerStudentRoutes(app: FastifyInstance, service: StudentServ
         tags: ['Academic'],
         summary: 'Tạo mới hồ sơ sinh viên',
       },
+      errorHandler: handleRouteError,
     },
     async (request, reply) => {
-      try {
-        const created = service.createStudent(request.body);
-        return reply.status(201).send(created);
-      } catch (err) {
-        if (err instanceof DomainError) {
-          return reply.status(err.statusCode).send({
-            error: err.errorCode,
-            message: err.message,
-          });
-        }
-        throw err;
-      }
+      const created = service.createStudent(request.body);
+      return reply.status(201).send(created);
     },
   );
 
@@ -106,19 +113,30 @@ export function registerStudentRoutes(app: FastifyInstance, service: StudentServ
           required: ['id'],
         },
       },
+      errorHandler: handleRouteError,
+    },
+    async (request) => service.updateStudent(request.params.id, request.body),
+  );
+
+  app.post<{ Params: { id: string } }>(
+    '/api/students/:id/enrollments',
+    {
+      schema: {
+        tags: ['Academic'],
+        summary: 'Đăng ký thêm học phần cho sinh viên',
+        params: {
+          type: 'object',
+          properties: {
+            id: { type: 'string', description: 'Mã sinh viên dạng SVxxx' },
+          },
+          required: ['id'],
+        },
+      },
+      errorHandler: handleRouteError,
     },
     async (request, reply) => {
-      try {
-        return service.updateStudent(request.params.id, request.body);
-      } catch (err) {
-        if (err instanceof DomainError) {
-          return reply.status(err.statusCode).send({
-            error: err.errorCode,
-            message: err.message,
-          });
-        }
-        throw err;
-      }
+      const updated = service.addEnrollment(request.params.id, request.body);
+      return reply.status(201).send(updated);
     },
   );
 }
