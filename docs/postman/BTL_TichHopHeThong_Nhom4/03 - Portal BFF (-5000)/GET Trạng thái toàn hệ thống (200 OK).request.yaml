@@ -1,0 +1,19 @@
+$kind: http-request
+description: Kiểm tra trạng thái UP/DOWN, độ trễ và trạng thái Circuit Breaker của cả Academic API và Finance API.
+url: "{{portalUrl}}/api/system/status"
+method: GET
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status code is 200", () => pm.response.to.have.status(200));
+      pm.test("Portal and both downstream services are UP", () => {
+        const json = pm.response.json();
+        pm.expect(json.portal.status).to.eql("ok");
+        pm.expect(json.services).to.be.an("array").with.lengthOf(2);
+        json.services.forEach(s => {
+          pm.expect(s.up).to.eql(true);
+          pm.expect(s.circuit.state).to.eql("CLOSED");
+        });
+      });
+    language: text/javascript
+order: 1000

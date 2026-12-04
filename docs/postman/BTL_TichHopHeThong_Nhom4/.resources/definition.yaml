@@ -1,0 +1,13 @@
+$kind: collection
+description: |-
+  Bộ kiểm thử Postman cho Chủ đề 04 — Tích hợp ứng dụng qua REST API và cổng thông tin Portal (Nhóm 4).
+
+  Hướng dẫn chạy demo:
+  1. Khởi động 3 service: academic-api (:5001), finance-api (:5002), portal (:5000).
+  2. Mở Collection Runner và bỏ tick thư mục '05 - Kịch bản Chịu lỗi' để chạy toàn bộ 30 request kiểm thử tự động (Folder 01–04).
+  3. Tắt terminal finance-api (Ctrl+C) rồi chạy thủ công các request trong Folder 05 để minh chứng Partial Degradation & Circuit Breaker.
+variables:
+  academicUrl: http://localhost:5001
+  financeUrl: http://localhost:5002
+  portalUrl: http://localhost:5000
+  e2eStudentId: SV501

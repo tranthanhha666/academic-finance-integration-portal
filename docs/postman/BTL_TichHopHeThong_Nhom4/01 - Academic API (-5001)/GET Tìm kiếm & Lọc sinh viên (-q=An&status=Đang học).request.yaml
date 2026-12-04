@@ -1,0 +1,24 @@
+$kind: http-request
+name: GET Tìm kiếm & Lọc sinh viên (?q=An&status=Đang học)
+description: Kiểm thử tìm kiếm theo tên/mã SV kết hợp lọc trạng thái học tập và phân trang.
+url: "{{academicUrl}}/api/students?q=An&status=Đang học&page=1&limit=5"
+method: GET
+headers:
+  X-Correlation-ID: postman-{{$guid}}
+queryParams:
+  q: An
+  status: Đang học
+  page: "1"
+  limit: "5"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status code is 200", () => pm.response.to.have.status(200));
+      pm.test("Filtered items match criteria", () => {
+        const json = pm.response.json();
+        pm.expect(json.items.length).to.be.at.least(1);
+        pm.expect(json.items[0].student_id).to.eql("SV001");
+        pm.expect(json.items[0].academic_status).to.eql("Đang học");
+      });
+    language: text/javascript
+order: 3000

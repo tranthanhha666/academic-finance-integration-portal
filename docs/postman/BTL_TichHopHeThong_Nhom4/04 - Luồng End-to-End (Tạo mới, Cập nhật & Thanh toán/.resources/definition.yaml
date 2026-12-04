@@ -1,0 +1,4 @@
+$kind: collection
+name: 04 - Luồng End-to-End (Tạo mới, Cập nhật & Thanh toán)
+description: Chuỗi 6 bước tự động sinh mã sinh viên ngẫu nhiên (SV100–SV899) để kiểm thử toàn bộ luồng ghi dữ liệu xuyên suốt Academic API, Finance API và Portal BFF mà có thể chạy lặp lại nhiều lần không bị trùng khóa.
+order: 4000

@@ -1,0 +1,20 @@
+$kind: http-request
+name: GET Tổng hợp SV999 — Cả 2 API không tìm thấy (404/404)
+description: Tra cứu mã đúng định dạng nhưng không tồn tại ở cả 2 dịch vụ.
+url: "{{portalUrl}}/api/portal/students/SV999"
+method: GET
+headers:
+  X-Correlation-ID: postman-{{$guid}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status code is 200 (Aggregated response)", () => pm.response.to.have.status(200));
+      pm.test("Both services report 404", () => {
+        const json = pm.response.json();
+        pm.expect(json.academic.ok).to.eql(false);
+        pm.expect(json.academic.status_code).to.eql(404);
+        pm.expect(json.finance.ok).to.eql(false);
+        pm.expect(json.finance.status_code).to.eql(404);
+      });
+    language: text/javascript
+order: 4000

@@ -1,0 +1,20 @@
+$kind: http-request
+description: "Trường hợp thành công: lấy đầy đủ hồ sơ SV001 kèm mảng học phần enrollments."
+url: "{{academicUrl}}/api/students/SV001"
+method: GET
+headers:
+  X-Correlation-ID: postman-{{$guid}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status code is 200", () => pm.response.to.have.status(200));
+      pm.test("Has X-Correlation-ID header", () => pm.response.to.have.header("x-correlation-id"));
+      pm.test("Returns SV001 profile with enrollments", () => {
+        const json = pm.response.json();
+        pm.expect(json.student_id).to.eql("SV001");
+        pm.expect(json.full_name).to.eql("Nguyễn Văn An");
+        pm.expect(json.academic_status).to.eql("Đang học");
+        pm.expect(json.enrollments).to.be.an("array").and.not.be.empty;
+      });
+    language: text/javascript
+order: 5000

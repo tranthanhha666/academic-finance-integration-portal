@@ -1,0 +1,17 @@
+$kind: http-request
+description: Thống kê số lượng tài khoản PAID / PARTIAL / UNPAID và tổng tiền phải thu / đã thu / còn nợ.
+url: "{{financeUrl}}/api/tuition/summary"
+method: GET
+headers:
+  X-Correlation-ID: postman-{{$guid}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status code is 200", () => pm.response.to.have.status(200));
+      pm.test("Summary contains all required metrics", () => {
+        const json = pm.response.json();
+        pm.expect(json).to.have.all.keys("total_students", "paid_count", "partial_count", "unpaid_count", "total_due", "total_paid", "total_remaining");
+        pm.expect(json.total_due).to.eql(json.total_paid + json.total_remaining);
+      });
+    language: text/javascript
+order: 2000

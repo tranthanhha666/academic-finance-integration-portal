@@ -1,0 +1,28 @@
+$kind: http-request
+description: Ghi nhận giao dịch đóng 500.000 VND cho SV002 (dữ liệu mẫu ban đầu còn nợ 7.000.000 VND; nếu đã tất toán hết hãy xóa file finance.db rồi khởi động lại finance-api để nạp lại seed).
+url: "{{financeUrl}}/api/tuition/SV002/payments"
+method: POST
+headers:
+  X-Correlation-ID: postman-{{$guid}}
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "amount": 500000,
+      "method": "Chuyển khoản VietQR",
+      "note": "Đóng bổ sung học phí HK1 qua Postman"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status code is 201", () => pm.response.to.have.status(201));
+      pm.test("Has X-Correlation-ID header", () => pm.response.to.have.header("x-correlation-id"));
+      pm.test("Payment recorded and remaining recalculated", () => {
+        const json = pm.response.json();
+        pm.expect(json.student_id).to.eql("SV002");
+        pm.expect(json.remaining).to.eql(json.total - json.paid);
+        pm.expect(json.transactions.length).to.be.at.least(2);
+      });
+    language: text/javascript
+order: 9000

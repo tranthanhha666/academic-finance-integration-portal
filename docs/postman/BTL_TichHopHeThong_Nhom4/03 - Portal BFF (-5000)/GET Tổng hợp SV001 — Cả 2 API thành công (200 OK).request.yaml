@@ -1,0 +1,26 @@
+$kind: http-request
+description: "Tra cứu SV001 qua Portal BFF: cả Academic API và Finance API đều trả về ok: true, HTTP 200 cùng chung X-Correlation-ID."
+url: "{{portalUrl}}/api/portal/students/SV001"
+method: GET
+headers:
+  X-Correlation-ID: postman-{{$guid}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status code is 200", () => pm.response.to.have.status(200));
+      pm.test("Has X-Correlation-ID header matching body", () => {
+        pm.response.to.have.header("x-correlation-id");
+        const json = pm.response.json();
+        pm.expect(json.correlation_id).to.eql(pm.response.headers.get("x-correlation-id"));
+      });
+      pm.test("Both Academic and Finance succeeded", () => {
+        const json = pm.response.json();
+        pm.expect(json.student_id).to.eql("SV001");
+        pm.expect(json.academic.ok).to.eql(true);
+        pm.expect(json.academic.status_code).to.eql(200);
+        pm.expect(json.finance.ok).to.eql(true);
+        pm.expect(json.finance.status_code).to.eql(200);
+        pm.expect(json.finance.data.status).to.eql("PAID");
+      });
+    language: text/javascript
+order: 2000

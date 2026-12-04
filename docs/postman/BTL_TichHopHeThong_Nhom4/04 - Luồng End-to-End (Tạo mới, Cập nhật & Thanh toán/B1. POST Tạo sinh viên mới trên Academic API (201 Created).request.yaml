@@ -1,0 +1,38 @@
+$kind: http-request
+description: Tự động sinh biến collection e2eStudentId (SV100–SV899) trong Pre-request Script và tạo mới hồ sơ trên Academic API.
+url: "{{academicUrl}}/api/students"
+method: POST
+headers:
+  X-Correlation-ID: postman-{{$guid}}
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "student_id": "{{e2eStudentId}}",
+      "full_name": "Phạm Minh Tuấn",
+      "dob": "2004-08-15",
+      "class_name": "CNTT-K18C",
+      "major": "Công nghệ thông tin",
+      "email": "tuan.pm@edu.vn",
+      "academic_status": "Đang học",
+      "gpa": 3.5,
+      "credits_completed": 85
+    }
+scripts:
+  - type: beforeRequest
+    code: |-
+      const num = Math.floor(100 + Math.random() * 800);
+      const sid = "SV" + num;
+      pm.collectionVariables.set("e2eStudentId", sid);
+      console.log("Generated E2E student_id:", sid);
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test("Status code is 201", () => pm.response.to.have.status(201));
+      pm.test("Created student matches e2eStudentId", () => {
+        const json = pm.response.json();
+        pm.expect(json.student_id).to.eql(pm.collectionVariables.get("e2eStudentId"));
+      });
+    language: text/javascript
+order: 1000

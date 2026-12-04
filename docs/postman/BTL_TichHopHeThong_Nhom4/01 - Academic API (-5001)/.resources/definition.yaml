@@ -1,0 +1,4 @@
+$kind: collection
+name: 01 - Academic API (:5001)
+description: Kiểm thử dịch vụ Academic API (hồ sơ sinh viên, học phần, thống kê, validate đầu vào).
+order: 1000

@@ -1,0 +1,19 @@
+$kind: http-request
+description: Kiểm tra trạng thái hoạt động của Finance API và kết nối SQLite.
+url: "{{financeUrl}}/api/health"
+method: GET
+headers:
+  X-Correlation-ID: postman-{{$guid}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status code is 200", () => pm.response.to.have.status(200));
+      pm.test("Has X-Correlation-ID header", () => pm.response.to.have.header("x-correlation-id"));
+      pm.test("Service is finance-api and status is ok", () => {
+        const json = pm.response.json();
+        pm.expect(json.status).to.eql("ok");
+        pm.expect(json.service).to.eql("finance-api");
+        pm.expect(json.database).to.eql("sqlite");
+      });
+    language: text/javascript
+order: 1000

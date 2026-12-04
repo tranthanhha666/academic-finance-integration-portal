@@ -1,0 +1,28 @@
+$kind: http-request
+name: GET SV001 khi Finance API DOWN (Partial Degradation / CB OPEN)
+description: Chạy 1 lần sau khi tắt Finance API -> nhận 503 SERVICE_UNAVAILABLE. Bấm Send liên tiếp thêm 3 lần -> Circuit Breaker chuyển sang OPEN, trả về CIRCUIT_OPEN với latency_ms = 0.
+url: "{{portalUrl}}/api/portal/students/SV001"
+method: GET
+headers:
+  X-Correlation-ID: postman-{{$guid}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Portal still responds 200 with Partial Degradation", () => pm.response.to.have.status(200));
+      pm.test("Academic API still succeeds", () => {
+        const json = pm.response.json();
+        pm.expect(json.academic.ok).to.eql(true);
+        pm.expect(json.academic.status_code).to.eql(200);
+      });
+      pm.test("Finance reports 503 SERVICE_UNAVAILABLE or CIRCUIT_OPEN", () => {
+        const json = pm.response.json();
+        pm.expect(json.finance.ok).to.eql(false);
+        pm.expect(json.finance.status_code).to.eql(503);
+        pm.expect(json.finance.error.error).to.be.oneOf(["SERVICE_UNAVAILABLE", "CIRCUIT_OPEN"]);
+        if (json.finance.error.error === "CIRCUIT_OPEN") {
+          pm.expect(json.finance.circuit_state).to.eql("OPEN");
+          pm.expect(json.finance.latency_ms).to.eql(0);
+        }
+      });
+    language: text/javascript
+order: 1000

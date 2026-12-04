@@ -1,0 +1,21 @@
+$kind: http-request
+description: "Trường hợp thành công: lấy thông tin học phí còn nợ (PARTIAL) và lịch sử giao dịch của SV002."
+url: "{{financeUrl}}/api/tuition/SV002"
+method: GET
+headers:
+  X-Correlation-ID: postman-{{$guid}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status code is 200", () => pm.response.to.have.status(200));
+      pm.test("Has X-Correlation-ID header", () => pm.response.to.have.header("x-correlation-id"));
+      pm.test("Tuition fields are consistent", () => {
+        const json = pm.response.json();
+        pm.expect(json.student_id).to.eql("SV002");
+        pm.expect(json.total).to.eql(12000000);
+        pm.expect(json.remaining).to.eql(json.total - json.paid);
+        pm.expect(json.status).to.be.oneOf(["PARTIAL", "PAID"]);
+        pm.expect(json.transactions).to.be.an("array");
+      });
+    language: text/javascript
+order: 3000
