@@ -229,4 +229,9 @@ export class StudentRepository {
       throw error;
     }
   }
+
+  delete(studentId: string): boolean {
+    const result = this.db.prepare('DELETE FROM students WHERE student_id = ?').run(studentId);
+    return result.changes > 0;
+  }
 }

@@ -6,9 +6,18 @@ import { createFinanceDatabase } from './db/database.js';
 import { TuitionRepository } from './repositories/tuition.repository.js';
 import { TuitionService } from './services/tuition.service.js';
 import { registerTracing } from './plugins/tracing.js';
+import { registerServiceAuth } from './plugins/service-auth.js';
 import { registerTuitionRoutes } from './routes/tuition.routes.js';
 
-export async function buildFinanceApp() {
+export interface FinanceAppOptions {
+  dbPath?: string;
+  serviceApiKey?: string;
+}
+
+export async function buildFinanceApp(dbPathOrOptions?: string | FinanceAppOptions) {
+  const options: FinanceAppOptions =
+    typeof dbPathOrOptions === 'string' ? { dbPath: dbPathOrOptions } : (dbPathOrOptions ?? {});
+
   const app = Fastify({ logger: false });
 
   await app.register(cors, { origin: true });
@@ -24,8 +33,9 @@ export async function buildFinanceApp() {
   await app.register(swaggerUi, { routePrefix: '/docs' });
 
   registerTracing(app, 'finance-api');
+  registerServiceAuth(app, options.serviceApiKey);
 
-  const db = createFinanceDatabase();
+  const db = createFinanceDatabase(options.dbPath);
   const repo = new TuitionRepository(db);
   const service = new TuitionService(repo);
 

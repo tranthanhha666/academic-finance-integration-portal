@@ -6,6 +6,7 @@ export interface ServiceCallResult<T> {
   status_code: number;
   latency_ms: number;
   circuit_state: CircuitState;
+  replayed?: boolean;
   data: T | null;
   error: {
     error: string;
@@ -25,7 +26,20 @@ export class ResilientServiceClient {
     private readonly baseUrl: string,
     private readonly circuitBreaker: CircuitBreaker,
     private readonly timeoutMs: number = 2500,
+    private readonly serviceApiKey: string = (process.env.SERVICE_API_KEY ?? '').trim(),
   ) {}
+
+  private buildHeaders(correlationId: string, extra?: Record<string, string>): Record<string, string> {
+    const headers: Record<string, string> = {
+      Accept: 'application/json',
+      'X-Correlation-ID': correlationId,
+      ...extra,
+    };
+    if (this.serviceApiKey) {
+      headers['X-Service-Key'] = this.serviceApiKey;
+    }
+    return headers;
+  }
 
   async getJson<T>(path: string, correlationId: string): Promise<ServiceCallResult<T>> {
     const start = performance.now();
@@ -47,10 +61,7 @@ export class ResilientServiceClient {
         async () => {
           const res = await fetch(`${this.baseUrl}${path}`, {
             method: 'GET',
-            headers: {
-              Accept: 'application/json',
-              'X-Correlation-ID': correlationId,
-            },
+            headers: this.buildHeaders(correlationId),
             signal: AbortSignal.timeout(this.timeoutMs),
           });
           if (res.status >= 500) {
@@ -110,7 +121,12 @@ export class ResilientServiceClient {
     }
   }
 
-  async postJson<T>(path: string, body: unknown, correlationId: string): Promise<ServiceCallResult<T>> {
+  async postJson<T>(
+    path: string,
+    body: unknown,
+    correlationId: string,
+    idempotencyKey?: string,
+  ): Promise<ServiceCallResult<T>> {
     const start = performance.now();
 
     if (!this.circuitBreaker.canExecute()) {
@@ -126,18 +142,22 @@ export class ResilientServiceClient {
     }
 
     try {
+      const extraHeaders: Record<string, string> = {
+        'Content-Type': 'application/json',
+      };
+      if (idempotencyKey) {
+        extraHeaders['Idempotency-Key'] = idempotencyKey;
+      }
+
       const response = await fetch(`${this.baseUrl}${path}`, {
         method: 'POST',
-        headers: {
-          Accept: 'application/json',
-          'Content-Type': 'application/json',
-          'X-Correlation-ID': correlationId,
-        },
+        headers: this.buildHeaders(correlationId, extraHeaders),
         body: JSON.stringify(body),
         signal: AbortSignal.timeout(this.timeoutMs),
       });
       const responseBody = (await response.json()) as T & { error?: string; message?: string };
       const latencyMs = Number((performance.now() - start).toFixed(2));
+      const replayed = response.headers.get('x-idempotency-replayed') === 'true';
 
       if (response.status >= 500) {
         this.circuitBreaker.recordFailure();
@@ -151,6 +171,7 @@ export class ResilientServiceClient {
           status_code: response.status,
           latency_ms: latencyMs,
           circuit_state: this.circuitBreaker.snapshot().state,
+          replayed,
           data: responseBody,
           error: null,
         };

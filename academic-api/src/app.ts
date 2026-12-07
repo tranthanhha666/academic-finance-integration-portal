@@ -6,9 +6,21 @@ import { createAcademicDatabase } from './db/database.js';
 import { StudentRepository } from './repositories/student.repository.js';
 import { StudentService } from './services/student.service.js';
 import { registerTracing } from './plugins/tracing.js';
+import { registerServiceAuth } from './plugins/service-auth.js';
 import { registerStudentRoutes } from './routes/student.routes.js';
+import { WebhookStudentEventPublisher, type StudentEventPublisher } from './services/event-publisher.js';
 
-export async function buildAcademicApp(dbPath?: string) {
+export interface AcademicAppOptions {
+  dbPath?: string;
+  serviceApiKey?: string;
+  financeWebhookUrl?: string;
+  eventPublisher?: StudentEventPublisher;
+}
+
+export async function buildAcademicApp(dbPathOrOptions?: string | AcademicAppOptions) {
+  const options: AcademicAppOptions =
+    typeof dbPathOrOptions === 'string' ? { dbPath: dbPathOrOptions } : (dbPathOrOptions ?? {});
+
   const app = Fastify({ logger: false });
 
   await app.register(cors, { origin: true });
@@ -24,10 +36,15 @@ export async function buildAcademicApp(dbPath?: string) {
   await app.register(swaggerUi, { routePrefix: '/docs' });
 
   registerTracing(app, 'academic-api');
+  registerServiceAuth(app, options.serviceApiKey);
 
-  const db = createAcademicDatabase(dbPath);
+  const db = createAcademicDatabase(options.dbPath);
   const repo = new StudentRepository(db);
-  const service = new StudentService(repo);
+  const webhookUrl = options.financeWebhookUrl ?? (process.env.FINANCE_WEBHOOK_URL ?? '').trim();
+  const publisher =
+    options.eventPublisher ??
+    (webhookUrl ? new WebhookStudentEventPublisher(webhookUrl, options.serviceApiKey) : undefined);
+  const service = new StudentService(repo, publisher);
 
   registerStudentRoutes(app, service);
 

@@ -24,16 +24,27 @@ Tài liệu này là chuẩn chung để cả nhóm 4 người code song song **
 - `POST /api/students` — Tạo mới hồ sơ sinh viên
 - `PATCH /api/students/{student_id}` — Cập nhật lớp, trạng thái học tập, GPA hoặc số tín chỉ
 - `POST /api/students/{student_id}/enrollments` — Đăng ký thêm học phần cho sinh viên
+- `DELETE /api/students/{student_id}` — Xóa hồ sơ sinh viên (cascade enrollments)
 
 ### Finance API (`http://localhost:5002`)
 - `GET /api/health` — Kiểm tra trạng thái service (`{"status": "ok", "service": "finance-api"}`)
 - `GET /api/tuition/{student_id}` — Lấy thông tin học phí 1 sinh viên
 - `POST /api/tuition` — Tạo tài khoản học phí cho một mã sinh viên
+- `PATCH /api/tuition/{student_id}` — Cập nhật học kỳ hoặc tổng học phí (`total >= paid`)
+- `DELETE /api/tuition/{student_id}` — Xóa tài khoản học phí & giao dịch liên quan
 - `GET /api/tuition/summary` — Thống kê tài khoản và công nợ học phí
-- `POST /api/tuition/{student_id}/payments` — Ghi nhận giao dịch đóng học phí mô phỏng
+- `POST /api/tuition/{student_id}/payments` — Ghi nhận giao dịch đóng học phí mô phỏng (hỗ trợ `Idempotency-Key`)
+- `POST /api/events/student-created` — Webhook đồng bộ tạo tài khoản học phí khi Academic tạo sinh viên mới
 
 ### Portal BFF (`http://localhost:5000`)
-- `POST /api/portal/tuition/{student_id}/payments` — Chuyển tiếp yêu cầu ghi nhận thanh toán tới Finance API
+- `GET /api/health` — Kiểm tra trạng thái Portal BFF
+- `GET /api/system/status` — Kiểm tra trạng thái UP/DOWN, độ trễ & Circuit Breaker
+- `GET /api/portal/summary` — Tổng hợp thống kê Academic & Finance
+- `GET /api/portal/students` — Tìm kiếm, lọc danh sách sinh viên qua Academic API
+- `GET /api/portal/students/{student_id}` — Tổng hợp song song hồ sơ & học phí
+- `POST /api/portal/tuition/{student_id}/payments` — Chuyển tiếp yêu cầu ghi nhận thanh toán tới Finance API (kèm `Idempotency-Key` & `X-Correlation-ID`)
+
+> **Xác thực liên dịch vụ (`X-Service-Key`):** Khi biến môi trường `SERVICE_API_KEY` được thiết lập, các endpoint `/api/*` (trừ `/api/health` và `/docs`) của Academic API và Finance API yêu cầu header `X-Service-Key`.
 
 ---
 

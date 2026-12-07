@@ -11,6 +11,14 @@ interface ServiceHealth {
   };
 }
 
+interface Enrollment {
+  id: number;
+  course_code: string;
+  course_name: string;
+  credits: number;
+  grade: number | null;
+}
+
 interface AcademicData {
   student_id: string;
   full_name: string;
@@ -21,6 +29,27 @@ interface AcademicData {
   academic_status: string;
   gpa: number;
   credits_completed: number;
+  enrollments?: Enrollment[];
+}
+
+interface SummaryResponse {
+  correlation_id: string;
+  academic: ServiceCallResult<{
+    total_students: number;
+    active_count: number;
+    reserved_count: number;
+    graduated_count: number;
+    average_gpa: number;
+  }>;
+  finance: ServiceCallResult<{
+    total_students: number;
+    paid_count: number;
+    partial_count: number;
+    unpaid_count: number;
+    total_due: number;
+    total_paid: number;
+    total_remaining: number;
+  }>;
 }
 
 interface FinanceData {
@@ -124,9 +153,12 @@ export default function App() {
   const [paymentNote, setPaymentNote] = useState('');
   const [paymentError, setPaymentError] = useState<string | null>(null);
   const [paymentSuccess, setPaymentSuccess] = useState<string | null>(null);
+  const [paymentIdempotencyKey, setPaymentIdempotencyKey] = useState(() => crypto.randomUUID());
   const [inputError, setInputError] = useState<string | null>(null);
   const [result, setResult] = useState<PortalResponse | null>(null);
   const [services, setServices] = useState<ServiceHealth[]>([]);
+  const [summary, setSummary] = useState<SummaryResponse | null>(null);
+  const [showSummary, setShowSummary] = useState(false);
   const [showRaw, setShowRaw] = useState(false);
 
   const fetchStatus = async () => {
@@ -141,8 +173,21 @@ export default function App() {
     }
   };
 
+  const fetchSummary = async () => {
+    try {
+      const res = await fetch('/api/portal/summary');
+      if (res.ok) {
+        const json = (await res.json()) as SummaryResponse;
+        setSummary(json);
+      }
+    } catch {
+      // Ignore summary polling error
+    }
+  };
+
   useEffect(() => {
     fetchStatus();
+    fetchSummary();
     const timer = setInterval(fetchStatus, 5000);
     return () => clearInterval(timer);
   }, []);
@@ -204,7 +249,10 @@ export default function App() {
         `/api/portal/tuition/${encodeURIComponent(finance.student_id)}/payments`,
         {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            'Idempotency-Key': paymentIdempotencyKey,
+          },
           body: JSON.stringify(payment),
         },
       );
@@ -230,7 +278,13 @@ export default function App() {
       );
       setPaymentAmount('');
       setPaymentNote('');
-      setPaymentSuccess('Đã ghi nhận giao dịch thanh toán.');
+      setPaymentIdempotencyKey(crypto.randomUUID());
+      setPaymentSuccess(
+        response.headers.get('x-idempotency-replayed') === 'true'
+          ? 'Giao dịch đã được xử lý trước đó (Idempotency Replay).'
+          : 'Đã ghi nhận giao dịch thanh toán.',
+      );
+      fetchSummary();
     } catch {
       setPaymentError('Không thể kết nối tới Portal BFF để ghi nhận thanh toán.');
     } finally {
@@ -289,8 +343,57 @@ export default function App() {
               {code}
             </button>
           ))}
+          <button
+            type="button"
+            className="quick-btn"
+            style={{ marginLeft: 'auto' }}
+            onClick={() => {
+              const next = !showSummary;
+              setShowSummary(next);
+              if (next) fetchSummary();
+            }}
+          >
+            {showSummary ? 'Ẩn thống kê toàn trường' : 'Xem thống kê (/summary)'}
+          </button>
         </div>
       </section>
+
+      {showSummary && summary && (
+        <section className="summary-strip">
+          <div className="card">
+            <div className="card-header">
+              <h2>Thống kê Học vụ (Academic)</h2>
+              <span className="meta">HTTP {summary.academic.status_code} · {summary.academic.latency_ms}ms</span>
+            </div>
+            {summary.academic.ok && summary.academic.data ? (
+              <div className="summary-metrics">
+                <div className="metric"><span>Tổng SV</span><strong>{summary.academic.data.total_students}</strong></div>
+                <div className="metric"><span>Đang học</span><strong>{summary.academic.data.active_count}</strong></div>
+                <div className="metric"><span>Bảo lưu</span><strong>{summary.academic.data.reserved_count}</strong></div>
+                <div className="metric"><span>GPA TB</span><strong>{summary.academic.data.average_gpa}</strong></div>
+              </div>
+            ) : (
+              <div className="alert-error">{summary.academic.error?.message}</div>
+            )}
+          </div>
+          <div className="card">
+            <div className="card-header">
+              <h2>Thống kê Học phí (Finance)</h2>
+              <span className="meta">HTTP {summary.finance.status_code} · {summary.finance.latency_ms}ms</span>
+            </div>
+            {summary.finance.ok && summary.finance.data ? (
+              <div className="summary-metrics">
+                <div className="metric"><span>Tài khoản</span><strong>{summary.finance.data.total_students}</strong></div>
+                <div className="metric"><span>PAID / PARTIAL / UNPAID</span><strong>{summary.finance.data.paid_count} / {summary.finance.data.partial_count} / {summary.finance.data.unpaid_count}</strong></div>
+                <div className="metric"><span>Đã thu</span><strong>{formatVnd(summary.finance.data.total_paid)}</strong></div>
+                <div className="metric"><span>Còn nợ</span><strong>{formatVnd(summary.finance.data.total_remaining)}</strong></div>
+              </div>
+            ) : (
+              <div className="alert-error">{summary.finance.error?.message}</div>
+            )}
+          </div>
+        </section>
+      )}
 
       {inputError && <div className="alert-error">{inputError}</div>}
 
@@ -306,15 +409,33 @@ export default function App() {
               </div>
 
               {result.academic.ok && result.academic.data ? (
-                <div className="kv-list">
-                  <div className="kv-row"><span>Mã sinh viên</span><strong>{result.academic.data.student_id}</strong></div>
-                  <div className="kv-row"><span>Họ và tên</span><strong>{result.academic.data.full_name}</strong></div>
-                  <div className="kv-row"><span>Ngày sinh</span><span>{result.academic.data.dob}</span></div>
-                  <div className="kv-row"><span>Lớp / Ngành</span><span>{result.academic.data.class_name} — {result.academic.data.major}</span></div>
-                  <div className="kv-row"><span>Email</span><span>{result.academic.data.email}</span></div>
-                  <div className="kv-row"><span>GPA / Tín chỉ</span><span>{result.academic.data.gpa} ({result.academic.data.credits_completed} TC)</span></div>
-                  <div className="kv-row"><span>Trạng thái</span><strong>{result.academic.data.academic_status}</strong></div>
-                </div>
+                <>
+                  <div className="kv-list">
+                    <div className="kv-row"><span>Mã sinh viên</span><strong>{result.academic.data.student_id}</strong></div>
+                    <div className="kv-row"><span>Họ và tên</span><strong>{result.academic.data.full_name}</strong></div>
+                    <div className="kv-row"><span>Ngày sinh</span><span>{result.academic.data.dob}</span></div>
+                    <div className="kv-row"><span>Lớp / Ngành</span><span>{result.academic.data.class_name} — {result.academic.data.major}</span></div>
+                    <div className="kv-row"><span>Email</span><span>{result.academic.data.email}</span></div>
+                    <div className="kv-row"><span>GPA / Tín chỉ</span><span>{result.academic.data.gpa} ({result.academic.data.credits_completed} TC)</span></div>
+                    <div className="kv-row"><span>Trạng thái</span><strong>{result.academic.data.academic_status}</strong></div>
+                  </div>
+
+                  {Array.isArray(result.academic.data.enrollments) && result.academic.data.enrollments.length > 0 && (
+                    <div className="tx-list">
+                      <div className="meta">Học phần đã đăng ký ({result.academic.data.enrollments.length})</div>
+                      {result.academic.data.enrollments.map((course) => (
+                        <div key={course.id} className="tx-item enrollment-item">
+                          <div>
+                            <strong>{course.course_code}</strong> · {course.course_name}
+                          </div>
+                          <div className="meta">
+                            {course.credits} TC · Điểm: {course.grade !== null ? course.grade : 'Chưa có'}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </>
               ) : (
                 <div className="alert-error">
                   <strong>{result.academic.error?.error}:</strong> {result.academic.error?.message}
@@ -373,7 +494,10 @@ export default function App() {
                           step="1"
                           required
                           value={paymentAmount}
-                          onChange={(e) => setPaymentAmount(e.target.value)}
+                          onChange={(e) => {
+                            setPaymentAmount(e.target.value);
+                            setPaymentIdempotencyKey(crypto.randomUUID());
+                          }}
                           disabled={paymentSubmitting}
                         />
                       </label>
@@ -381,7 +505,10 @@ export default function App() {
                         Phương thức thanh toán
                         <select
                           value={paymentMethod}
-                          onChange={(e) => setPaymentMethod(e.target.value)}
+                          onChange={(e) => {
+                            setPaymentMethod(e.target.value);
+                            setPaymentIdempotencyKey(crypto.randomUUID());
+                          }}
                           disabled={paymentSubmitting}
                         >
                           <option>Chuyển khoản VietQR</option>
@@ -394,7 +521,10 @@ export default function App() {
                         <input
                           type="text"
                           value={paymentNote}
-                          onChange={(e) => setPaymentNote(e.target.value)}
+                          onChange={(e) => {
+                            setPaymentNote(e.target.value);
+                            setPaymentIdempotencyKey(crypto.randomUUID());
+                          }}
                           disabled={paymentSubmitting}
                         />
                       </label>
