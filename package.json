@@ -3,13 +3,14 @@
   "version": "1.0.0",
   "private": true,
   "workspaces": [
+    "shared",
     "academic-api",
     "finance-api",
     "portal"
   ],
   "scripts": {
-    "build": "npm run build --workspace=academic-api && npm run build --workspace=finance-api && npm run build --prefix portal/web && npm run build --workspace=portal",
-    "test": "npm test --workspace=academic-api && npm test --workspace=finance-api && npm test --workspace=portal",
+    "build": "npm run build --workspace=shared && npm run build --workspace=academic-api && npm run build --workspace=finance-api && npm run build --prefix portal/web && npm run build --workspace=portal",
+    "test": "npm run build --workspace=shared && npm test --workspace=academic-api && npm test --workspace=finance-api && npm test --workspace=portal",
     "dev:academic": "npm run dev --workspace=academic-api",
     "dev:finance": "npm run dev --workspace=finance-api",
     "dev:portal": "npm run dev --workspace=portal",

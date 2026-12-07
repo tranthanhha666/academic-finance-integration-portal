@@ -1,21 +1,11 @@
-import type { FastifyError, FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import { DomainError, StudentService } from '../services/student.service.js';
+import type { FastifyInstance } from 'fastify';
+import { createDomainErrorHandler } from '@btl/shared';
+import { StudentService } from '../services/student.service.js';
 
-function handleRouteError(error: FastifyError, _request: FastifyRequest, reply: FastifyReply) {
-  if (error instanceof DomainError) {
-    return reply.status(error.statusCode).send({
-      error: error.errorCode,
-      message: error.message,
-    });
-  }
-  if (error.code === 'FST_ERR_CTP_INVALID_JSON_BODY' || error.code === 'FST_ERR_CTP_EMPTY_JSON_BODY') {
-    return reply.status(400).send({
-      error: 'INVALID_JSON_BODY',
-      message: 'Body JSON không hợp lệ hoặc bị bỏ trống.',
-    });
-  }
-  throw error;
-}
+const handleRouteError = createDomainErrorHandler(
+  'INVALID_JSON_BODY',
+  'Body JSON không hợp lệ hoặc bị bỏ trống.',
+);
 
 export function registerStudentRoutes(app: FastifyInstance, service: StudentService): void {
   app.get(
