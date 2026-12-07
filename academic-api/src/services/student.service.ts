@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { DomainError, studentIdSchema } from '@btl/shared';
 import {
   StudentRepository,
   type AcademicSummary,
@@ -8,9 +9,7 @@ import {
 
 import type { StudentEventPublisher } from './event-publisher.js';
 
-export const studentIdSchema = z
-  .string()
-  .regex(/^SV\d{3}$/, 'Mã sinh viên phải đúng định dạng SVxxx (ví dụ: SV001).');
+export { DomainError, studentIdSchema };
 
 export const createStudentSchema = z.object({
   student_id: studentIdSchema,
@@ -41,16 +40,6 @@ export const createEnrollmentSchema = z.object({
   credits: z.number().int().min(1).max(10),
   grade: z.number().min(0).max(10).nullable().optional().default(null),
 });
-
-export class DomainError extends Error {
-  constructor(
-    public readonly statusCode: number,
-    public readonly errorCode: string,
-    message: string,
-  ) {
-    super(message);
-  }
-}
 
 export class StudentService {
   constructor(

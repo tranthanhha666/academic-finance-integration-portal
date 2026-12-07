@@ -41,19 +41,74 @@ export class ResilientServiceClient {
     return headers;
   }
 
+  private circuitOpenResult<T>(): ServiceCallResult<T> {
+    const err = new CircuitOpenError(this.serviceName);
+    return {
+      ok: false,
+      status_code: 503,
+      latency_ms: 0,
+      circuit_state: this.circuitBreaker.snapshot().state,
+      data: null,
+      error: { error: 'CIRCUIT_OPEN', message: err.message },
+    };
+  }
+
+  private mapHttpResult<T>(
+    response: Response,
+    body: T & { error?: string; message?: string },
+    latencyMs: number,
+    replayed?: boolean,
+  ): ServiceCallResult<T> {
+    if (response.ok) {
+      return {
+        ok: true,
+        status_code: response.status,
+        latency_ms: latencyMs,
+        circuit_state: this.circuitBreaker.snapshot().state,
+        ...(replayed !== undefined ? { replayed } : {}),
+        data: body,
+        error: null,
+      };
+    }
+
+    return {
+      ok: false,
+      status_code: response.status,
+      latency_ms: latencyMs,
+      circuit_state: this.circuitBreaker.snapshot().state,
+      data: null,
+      error: {
+        error: body.error ?? 'UPSTREAM_ERROR',
+        message: body.message ?? `Lỗi HTTP ${response.status} từ ${this.serviceName}.`,
+      },
+    };
+  }
+
+  private networkFailureResult<T>(err: unknown, start: number): ServiceCallResult<T> {
+    const latencyMs = Number((performance.now() - start).toFixed(2));
+    this.circuitBreaker.recordFailure();
+    const isTimeout = err instanceof Error && err.name === 'TimeoutError';
+
+    return {
+      ok: false,
+      status_code: isTimeout ? 504 : 503,
+      latency_ms: latencyMs,
+      circuit_state: this.circuitBreaker.snapshot().state,
+      data: null,
+      error: {
+        error: isTimeout ? 'GATEWAY_TIMEOUT' : 'SERVICE_UNAVAILABLE',
+        message: isTimeout
+          ? `${this.serviceName} phản hồi quá thời gian (${this.timeoutMs}ms).`
+          : `Không thể kết nối tới ${this.serviceName} (${this.baseUrl}).`,
+      },
+    };
+  }
+
   async getJson<T>(path: string, correlationId: string): Promise<ServiceCallResult<T>> {
     const start = performance.now();
 
     if (!this.circuitBreaker.canExecute()) {
-      const err = new CircuitOpenError(this.serviceName);
-      return {
-        ok: false,
-        status_code: 503,
-        latency_ms: 0,
-        circuit_state: this.circuitBreaker.snapshot().state,
-        data: null,
-        error: { error: 'CIRCUIT_OPEN', message: err.message },
-      };
+      return this.circuitOpenResult<T>();
     }
 
     try {
@@ -77,47 +132,9 @@ export class ResilientServiceClient {
       const latencyMs = Number((performance.now() - start).toFixed(2));
       this.circuitBreaker.recordSuccess();
       const body = (await response.json()) as T & { error?: string; message?: string };
-
-      if (response.ok) {
-        return {
-          ok: true,
-          status_code: response.status,
-          latency_ms: latencyMs,
-          circuit_state: this.circuitBreaker.snapshot().state,
-          data: body,
-          error: null,
-        };
-      }
-
-      return {
-        ok: false,
-        status_code: response.status,
-        latency_ms: latencyMs,
-        circuit_state: this.circuitBreaker.snapshot().state,
-        data: null,
-        error: {
-          error: body.error ?? 'UPSTREAM_ERROR',
-          message: body.message ?? `Lỗi HTTP ${response.status} từ ${this.serviceName}.`,
-        },
-      };
+      return this.mapHttpResult(response, body, latencyMs);
     } catch (err) {
-      const latencyMs = Number((performance.now() - start).toFixed(2));
-      this.circuitBreaker.recordFailure();
-      const isTimeout = err instanceof Error && err.name === 'TimeoutError';
-
-      return {
-        ok: false,
-        status_code: isTimeout ? 504 : 503,
-        latency_ms: latencyMs,
-        circuit_state: this.circuitBreaker.snapshot().state,
-        data: null,
-        error: {
-          error: isTimeout ? 'GATEWAY_TIMEOUT' : 'SERVICE_UNAVAILABLE',
-          message: isTimeout
-            ? `${this.serviceName} phản hồi quá thời gian (${this.timeoutMs}ms).`
-            : `Không thể kết nối tới ${this.serviceName} (${this.baseUrl}).`,
-        },
-      };
+      return this.networkFailureResult<T>(err, start);
     }
   }
 
@@ -130,15 +147,7 @@ export class ResilientServiceClient {
     const start = performance.now();
 
     if (!this.circuitBreaker.canExecute()) {
-      const err = new CircuitOpenError(this.serviceName);
-      return {
-        ok: false,
-        status_code: 503,
-        latency_ms: 0,
-        circuit_state: this.circuitBreaker.snapshot().state,
-        data: null,
-        error: { error: 'CIRCUIT_OPEN', message: err.message },
-      };
+      return this.circuitOpenResult<T>();
     }
 
     try {
@@ -165,47 +174,9 @@ export class ResilientServiceClient {
         this.circuitBreaker.recordSuccess();
       }
 
-      if (response.ok) {
-        return {
-          ok: true,
-          status_code: response.status,
-          latency_ms: latencyMs,
-          circuit_state: this.circuitBreaker.snapshot().state,
-          replayed,
-          data: responseBody,
-          error: null,
-        };
-      }
-
-      return {
-        ok: false,
-        status_code: response.status,
-        latency_ms: latencyMs,
-        circuit_state: this.circuitBreaker.snapshot().state,
-        data: null,
-        error: {
-          error: responseBody.error ?? 'UPSTREAM_ERROR',
-          message: responseBody.message ?? `Lỗi HTTP ${response.status} từ ${this.serviceName}.`,
-        },
-      };
+      return this.mapHttpResult(response, responseBody, latencyMs, replayed);
     } catch (err) {
-      const latencyMs = Number((performance.now() - start).toFixed(2));
-      this.circuitBreaker.recordFailure();
-      const isTimeout = err instanceof Error && err.name === 'TimeoutError';
-
-      return {
-        ok: false,
-        status_code: isTimeout ? 504 : 503,
-        latency_ms: latencyMs,
-        circuit_state: this.circuitBreaker.snapshot().state,
-        data: null,
-        error: {
-          error: isTimeout ? 'GATEWAY_TIMEOUT' : 'SERVICE_UNAVAILABLE',
-          message: isTimeout
-            ? `${this.serviceName} phản hồi quá thời gian (${this.timeoutMs}ms).`
-            : `Không thể kết nối tới ${this.serviceName} (${this.baseUrl}).`,
-        },
-      };
+      return this.networkFailureResult<T>(err, start);
     }
   }
 

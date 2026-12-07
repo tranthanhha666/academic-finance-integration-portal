@@ -1,11 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import { z } from 'zod';
+import { studentIdSchema } from '@btl/shared';
 import { CircuitBreaker } from '../resilience/circuit-breaker.js';
 import { ResilientServiceClient, type ServiceCallResult } from '../clients/service-client.js';
 
-export const studentIdSchema = z
-  .string()
-  .regex(/^SV\d{3}$/, 'Mã sinh viên phải đúng định dạng SVxxx (ví dụ: SV001).');
+export { studentIdSchema };
 
 export interface AggregatedStudentResponse {
   correlation_id: string;

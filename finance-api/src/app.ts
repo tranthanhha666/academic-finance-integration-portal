@@ -5,8 +5,7 @@ import swaggerUi from '@fastify/swagger-ui';
 import { createFinanceDatabase } from './db/database.js';
 import { TuitionRepository } from './repositories/tuition.repository.js';
 import { TuitionService } from './services/tuition.service.js';
-import { registerTracing } from './plugins/tracing.js';
-import { registerServiceAuth } from './plugins/service-auth.js';
+import { registerServiceAuth, registerTracing } from '@btl/shared';
 import { registerTuitionRoutes } from './routes/tuition.routes.js';
 
 export interface FinanceAppOptions {

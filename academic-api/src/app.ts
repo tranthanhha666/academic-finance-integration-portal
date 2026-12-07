@@ -5,8 +5,7 @@ import swaggerUi from '@fastify/swagger-ui';
 import { createAcademicDatabase } from './db/database.js';
 import { StudentRepository } from './repositories/student.repository.js';
 import { StudentService } from './services/student.service.js';
-import { registerTracing } from './plugins/tracing.js';
-import { registerServiceAuth } from './plugins/service-auth.js';
+import { registerServiceAuth, registerTracing } from '@btl/shared';
 import { registerStudentRoutes } from './routes/student.routes.js';
 import { WebhookStudentEventPublisher, type StudentEventPublisher } from './services/event-publisher.js';
 

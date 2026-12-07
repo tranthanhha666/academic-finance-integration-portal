@@ -1,9 +1,8 @@
 import { z } from 'zod';
+import { DomainError, studentIdSchema } from '@btl/shared';
 import { TuitionRepository, type TuitionRecord, type TuitionSummary } from '../repositories/tuition.repository.js';
 
-export const studentIdSchema = z
-  .string()
-  .regex(/^SV\d{3}$/, 'Mã sinh viên phải đúng định dạng SVxxx (ví dụ: SV001).');
+export { DomainError, studentIdSchema };
 
 const paymentSchema = z.object({
   amount: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
@@ -32,16 +31,6 @@ const studentCreatedEventSchema = z.object({
   semester: z.string().trim().min(1).default('HK1-2026-2027'),
   total: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).default(12000000),
 });
-
-export class DomainError extends Error {
-  constructor(
-    public readonly statusCode: number,
-    public readonly errorCode: string,
-    message: string,
-  ) {
-    super(message);
-  }
-}
 
 export class TuitionService {
   constructor(private readonly repo: TuitionRepository) {}
