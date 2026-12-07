@@ -27,6 +27,15 @@ export function createFinanceDatabase(dbPath: string = DB_PATH): DatabaseSync {
       note TEXT NOT NULL,
       FOREIGN KEY (student_id) REFERENCES tuition_accounts(student_id)
     );
+
+    CREATE TABLE IF NOT EXISTS idempotency_keys (
+      key TEXT PRIMARY KEY,
+      student_id TEXT NOT NULL,
+      payload_hash TEXT NOT NULL,
+      status_code INTEGER NOT NULL,
+      response_body TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
   `);
 
   const existingCount = db

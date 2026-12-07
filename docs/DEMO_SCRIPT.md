@@ -6,7 +6,7 @@
 | :---: | :--- | :--- |
 | **0:00 – 1:30** | **Trần Hải Đăng** | Giới thiệu đề tài Chủ đề 04, sơ đồ kiến trúc tổng thể, `API_CONTRACT.md`, mở Swagger Academic (`:5001/docs`) và giải thích `academic.db` (`students` + `enrollments`). |
 | **1:30 – 3:00** | **Trần Hùng** | Giới thiệu Finance API (`:5002/docs`), nguyên tắc Database-per-Service (`finance.db`), demo nghiệp vụ đóng học phí (`POST /api/tuition/SV002/payments`) và chặn đóng vượt công nợ (`400 OVERPAYMENT_NOT_ALLOWED`). |
-| **3:00 – 4:30** | **Trịnh Duy Tuyên** | Demo giao diện Portal (`:5000`), tra cứu `SV001`–`SV004`, bật **JSON Inspector** chỉ rõ `X-Correlation-ID`, `latency_ms` và trạng thái Circuit Breaker. |
+| **3:00 – 4:30** | **Trịnh Duy Tuyên** | Demo giao diện Portal (`:5000`), tra cứu `SV001`–`SV004` (hiển thị bảng học phần `enrollments`, thống kê `/summary`, đóng học phí kèm `Idempotency-Key`), bật **JSON Inspector** chỉ rõ `X-Correlation-ID` và Swagger `/docs`. |
 | **4:30 – 6:00** | **Tuấn Anh** | Chạy **Postman Collection Runner** chứng minh `200`/`404`/`400`/`409` và luồng E2E, sau đó **tắt trực tiếp terminal Finance API** để demo **Partial Degradation** và **Circuit Breaker `OPEN` → `CLOSED`**. |
 
 ---
@@ -15,7 +15,7 @@
 
 ### Chuẩn bị trước khi lên thuyết trình (30 giây trước giờ G)
 - Mở sẵn 3 terminal đang chạy `:5001`, `:5002`, `:5000` (đặt cửa sổ terminal `finance-api` ở góc dễ bấm `Ctrl + C`).
-- Mở sẵn **Postman** tại cửa sổ **Collection Runner** của `BTL_TichHopHeThong_Nhom4` (đã bỏ tick Folder `05`).
+- Mở sẵn **Postman** tại cửa sổ **Collection Runner** của `BTL_TichHopHeThong_Nhom4` (nhóm 18 — đã bỏ tick Folder `05`).
 - Mở sẵn trình duyệt tại `http://localhost:5000`.
 
 ### Bước 1 — Trình diễn kiểm thử tự động Postman (~30 giây)

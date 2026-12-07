@@ -107,4 +107,56 @@ describe('Academic API - HTTP Routes', () => {
     assert.equal(dupRes.statusCode, 409);
     assert.equal(dupRes.json().error, 'ENROLLMENT_ALREADY_EXISTS');
   });
+
+  it('DELETE /api/students/:id xóa hồ sơ sinh viên và trả 404 sau khi đã xóa', async () => {
+    const delRes = await app.inject({ method: 'DELETE', url: '/api/students/SV003' });
+    assert.equal(delRes.statusCode, 200);
+    assert.deepEqual(delRes.json(), { deleted: true, student_id: 'SV003' });
+
+    const getRes = await app.inject({ method: 'GET', url: '/api/students/SV003' });
+    assert.equal(getRes.statusCode, 404);
+  });
+
+  it('kiểm tra X-Service-Key khi bật SERVICE_API_KEY và phát sự kiện student.created', async () => {
+    const events: Array<{ student_id: string; correlationId?: string }> = [];
+    const securedApp = await buildAcademicApp({
+      dbPath: ':memory:',
+      serviceApiKey: 'secret-key-123',
+      eventPublisher: {
+        async publishStudentCreated(payload, correlationId) {
+          events.push({ student_id: payload.student_id, correlationId });
+        },
+      },
+    });
+
+    try {
+      const healthRes = await securedApp.inject({ method: 'GET', url: '/api/health' });
+      assert.equal(healthRes.statusCode, 200);
+
+      const unauthRes = await securedApp.inject({ method: 'GET', url: '/api/students/SV001' });
+      assert.equal(unauthRes.statusCode, 401);
+      assert.equal(unauthRes.json().error, 'UNAUTHORIZED');
+
+      const createRes = await securedApp.inject({
+        method: 'POST',
+        url: '/api/students',
+        headers: {
+          'x-service-key': 'secret-key-123',
+          'x-correlation-id': 'corr-sync-01',
+        },
+        payload: {
+          student_id: 'SV006',
+          full_name: 'Ngô Minh Tâm',
+          dob: '2004-07-22',
+          class_name: 'CNTT-K18C',
+          major: 'Công nghệ thông tin',
+          email: 'tam.nm@edu.vn',
+        },
+      });
+      assert.equal(createRes.statusCode, 201);
+      assert.deepEqual(events, [{ student_id: 'SV006', correlationId: 'corr-sync-01' }]);
+    } finally {
+      await securedApp.close();
+    }
+  });
 });

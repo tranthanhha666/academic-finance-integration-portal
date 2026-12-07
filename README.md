@@ -1,9 +1,9 @@
 # BTL Nhập môn Tích hợp Hệ thống — Chủ đề 4
 
 Hệ thống tích hợp theo kiến trúc **TypeScript Microservices + BFF Aggregator + React SPA** gồm:
-- **Academic API (`:5001`)**: Fastify + TypeScript + Zod + SQLite (`academic.db`) + OpenAPI/Swagger.
-- **Finance API (`:5002`)**: Fastify + TypeScript + Zod + SQLite (`finance.db`) + OpenAPI/Swagger.
-- **Portal (`:5000`)**: BFF (Backend-for-Frontend) + React/Vite SPA với **Timeout**, **Retry with Exponential Backoff**, **Circuit Breaker (`CLOSED`/`OPEN`/`HALF_OPEN`)**, **Graceful Degradation** và **Distributed Tracing (`X-Correlation-ID`)**.
+- **Academic API (`:5001`)**: Fastify + TypeScript + Zod + SQLite (`academic.db`) + OpenAPI/Swagger (`/docs`) + `X-Service-Key` auth + Webhook `student.created`.
+- **Finance API (`:5002`)**: Fastify + TypeScript + Zod + SQLite (`finance.db`) + OpenAPI/Swagger (`/docs`) + `Idempotency-Key` chống ghi trùng + `X-Service-Key` auth.
+- **Portal (`:5000`)**: BFF (Backend-for-Frontend) + Swagger (`/docs`) + React/Vite SPA (học phần `enrollments`, thống kê `/summary`, thanh toán kèm `Idempotency-Key`) với **Timeout**, **Retry with Exponential Backoff**, **Circuit Breaker (`CLOSED`/`OPEN`/`HALF_OPEN`)**, **Graceful Degradation** và **Distributed Tracing (`X-Correlation-ID`)**.
 
 ---
 
@@ -13,12 +13,13 @@ Hệ thống tích hợp theo kiến trúc **TypeScript Microservices + BFF Aggr
 BTL_NMTHHT/
 ├── API_CONTRACT.md              # Hợp đồng API & dữ liệu mẫu dùng chung
 ├── README.md                    # Hướng dẫn cài đặt, chạy hệ thống & phân công nhóm
-├── TEAM_GUIDE.md                # Hướng dẫn chi tiết công việc từng thành viên
-├── package.json                 # Monorepo workspaces
+├── Dockerfile & docker-compose.yml # Đóng gói chạy đồng bộ 3 service
+├── .env.example                 # Biến môi trường mẫu (SERVICE_API_KEY, Webhook...)
+├── package.json                 # Monorepo workspaces (build, test, start)
 ├── academic-api/                # Microservice Học vụ (cổng 5001, SQLite riêng)
 ├── finance-api/                 # Microservice Tài chính (cổng 5002, SQLite riêng)
 └── portal/                      # BFF Aggregator + Resilience + React SPA (cổng 5000)
-    ├── src/                     # BFF: Circuit Breaker, Retry, Service Client, Aggregator
+    ├── src/                     # BFF: Circuit Breaker, Retry, Service Client, Aggregator, Swagger
     └── web/                     # React + TypeScript + Vite SPA
 ```
 
@@ -65,14 +66,15 @@ npm run start:portal
 
 ### Bước 3: Truy cập kiểm tra
 - **Portal Web:** http://localhost:5000
+- **Portal Swagger UI:** http://localhost:5000/docs
 - **Academic Swagger UI:** http://localhost:5001/docs
 - **Finance Swagger UI:** http://localhost:5002/docs
 
+*(Hoặc chạy bằng Docker Compose: `docker compose up --build`)*
+
 ### Bước 4: Chạy kiểm thử tự động (Unit & Integration Tests)
 ```powershell
-npm test --workspace=academic-api
-npm test --workspace=finance-api
-npm test --workspace=portal
+npm test
 ```
 
 ### Chạy và kiểm thử riêng Academic API

@@ -17,6 +17,22 @@ const accountSchema = z.object({
   total: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
 });
 
+const updateAccountSchema = z
+  .object({
+    semester: z.string().trim().min(1).optional(),
+    total: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).optional(),
+  })
+  .refine((data) => Object.keys(data).length > 0, {
+    message: 'Cần cung cấp ít nhất một trường để cập nhật.',
+  });
+
+const studentCreatedEventSchema = z.object({
+  event: z.literal('student.created').optional(),
+  student_id: studentIdSchema,
+  semester: z.string().trim().min(1).default('HK1-2026-2027'),
+  total: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).default(12000000),
+});
+
 export class DomainError extends Error {
   constructor(
     public readonly statusCode: number,
@@ -86,6 +102,14 @@ export class TuitionService {
   }
 
   recordPayment(rawId: string, body: unknown): TuitionRecord {
+    return this.recordPaymentWithIdempotency(rawId, body).tuition;
+  }
+
+  recordPaymentWithIdempotency(
+    rawId: string,
+    body: unknown,
+    idempotencyKey?: string,
+  ): { tuition: TuitionRecord; statusCode: number; replayed: boolean } {
     const studentId = this.parseStudentId(rawId);
     const payment = paymentSchema.safeParse(body);
     if (!payment.success) {
@@ -96,14 +120,80 @@ export class TuitionService {
       );
     }
 
-    const result = this.repo.recordPayment(studentId, payment.data);
+    const result = this.repo.recordPayment(studentId, payment.data, idempotencyKey);
     switch (result.kind) {
       case 'not-found':
         throw this.tuitionNotFound(studentId);
       case 'overpayment':
         throw new DomainError(400, 'OVERPAYMENT_NOT_ALLOWED', 'Số tiền đóng vượt số tiền còn nợ.');
+      case 'idempotency-conflict':
+        throw new DomainError(
+          409,
+          'IDEMPOTENCY_KEY_CONFLICT',
+          'Idempotency-Key đã được sử dụng cho giao dịch khác.',
+        );
+      case 'replayed':
+        return { tuition: result.tuition, statusCode: result.statusCode, replayed: true };
       case 'created':
+        return { tuition: result.tuition, statusCode: 201, replayed: false };
+    }
+  }
+
+  updateAccount(rawId: string, body: unknown): TuitionRecord {
+    const studentId = this.parseStudentId(rawId);
+    const parsed = updateAccountSchema.safeParse(body);
+    if (!parsed.success) {
+      throw new DomainError(
+        400,
+        'INVALID_TUITION_UPDATE_BODY',
+        parsed.error.issues[0]?.message ?? 'Dữ liệu cập nhật tài khoản học phí không hợp lệ.',
+      );
+    }
+
+    const result = this.repo.updateAccount(studentId, parsed.data);
+    switch (result.kind) {
+      case 'not-found':
+        throw this.tuitionNotFound(studentId);
+      case 'total-below-paid':
+        throw new DomainError(
+          400,
+          'INVALID_TOTAL_AMOUNT',
+          'Tổng học phí mới không được nhỏ hơn số tiền đã đóng.',
+        );
+      case 'updated':
         return result.tuition;
     }
+  }
+
+  deleteAccount(rawId: string): { deleted: true; student_id: string } {
+    const studentId = this.parseStudentId(rawId);
+    const deleted = this.repo.deleteAccount(studentId);
+    if (!deleted) {
+      throw this.tuitionNotFound(studentId);
+    }
+    return { deleted: true, student_id: studentId };
+  }
+
+  syncStudentCreated(body: unknown): { created: boolean; tuition: TuitionRecord } {
+    const parsed = studentCreatedEventSchema.safeParse(body);
+    if (!parsed.success) {
+      throw new DomainError(
+        400,
+        'INVALID_EVENT_PAYLOAD',
+        parsed.error.issues[0]?.message ?? 'Sự kiện student.created không hợp lệ.',
+      );
+    }
+
+    const existing = this.repo.findByStudentId(parsed.data.student_id);
+    if (existing) {
+      return { created: false, tuition: existing };
+    }
+
+    const tuition = this.repo.createAccount({
+      student_id: parsed.data.student_id,
+      semester: parsed.data.semester,
+      total: parsed.data.total,
+    });
+    return { created: true, tuition: tuition! };
   }
 }

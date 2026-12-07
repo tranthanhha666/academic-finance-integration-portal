@@ -6,6 +6,8 @@ import {
   type StudentRecord,
 } from '../repositories/student.repository.js';
 
+import type { StudentEventPublisher } from './event-publisher.js';
+
 export const studentIdSchema = z
   .string()
   .regex(/^SV\d{3}$/, 'Mã sinh viên phải đúng định dạng SVxxx (ví dụ: SV001).');
@@ -51,7 +53,10 @@ export class DomainError extends Error {
 }
 
 export class StudentService {
-  constructor(private readonly repo: StudentRepository) {}
+  constructor(
+    private readonly repo: StudentRepository,
+    private readonly eventPublisher?: StudentEventPublisher,
+  ) {}
 
   private parseStudentId(rawId: string): string {
     const parsed = studentIdSchema.safeParse(rawId);
@@ -122,6 +127,17 @@ export class StudentService {
     return this.repo.create(parsed.data);
   }
 
+  async createStudentAndPublish(payload: unknown, correlationId?: string): Promise<StudentDetailRecord> {
+    const created = this.createStudent(payload);
+    if (this.eventPublisher) {
+      await this.eventPublisher.publishStudentCreated(
+        { student_id: created.student_id, full_name: created.full_name },
+        correlationId,
+      );
+    }
+    return created;
+  }
+
   updateStudent(rawId: string, payload: unknown): StudentDetailRecord {
     const studentId = this.parseStudentId(rawId);
     const bodyParsed = updateStudentSchema.safeParse(payload);
@@ -173,5 +189,18 @@ export class StudentService {
       case 'created':
         return result.student;
     }
+  }
+
+  deleteStudent(rawId: string): { deleted: true; student_id: string } {
+    const studentId = this.parseStudentId(rawId);
+    const deleted = this.repo.delete(studentId);
+    if (!deleted) {
+      throw new DomainError(
+        404,
+        'STUDENT_NOT_FOUND',
+        `Không tìm thấy thông tin sinh viên ${studentId}.`,
+      );
+    }
+    return { deleted: true, student_id: studentId };
   }
 }

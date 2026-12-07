@@ -94,7 +94,7 @@ export function registerStudentRoutes(app: FastifyInstance, service: StudentServ
       errorHandler: handleRouteError,
     },
     async (request, reply) => {
-      const created = service.createStudent(request.body);
+      const created = await service.createStudentAndPublish(request.body, request.correlationId);
       return reply.status(201).send(created);
     },
   );
@@ -138,5 +138,24 @@ export function registerStudentRoutes(app: FastifyInstance, service: StudentServ
       const updated = service.addEnrollment(request.params.id, request.body);
       return reply.status(201).send(updated);
     },
+  );
+
+  app.delete<{ Params: { id: string } }>(
+    '/api/students/:id',
+    {
+      schema: {
+        tags: ['Academic'],
+        summary: 'Xóa hồ sơ sinh viên theo mã SVxxx',
+        params: {
+          type: 'object',
+          properties: {
+            id: { type: 'string', description: 'Mã sinh viên dạng SVxxx' },
+          },
+          required: ['id'],
+        },
+      },
+      errorHandler: handleRouteError,
+    },
+    async (request) => service.deleteStudent(request.params.id),
   );
 }

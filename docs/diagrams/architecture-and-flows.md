@@ -11,19 +11,20 @@ flowchart LR
     User["Người dùng / Trình duyệt"] -->|HTTP :5000| SPA["React + Vite SPA"]
     SPA -->|REST /api/portal/*| BFF["Portal BFF Aggregator :5000"]
 
-    subgraph Resilience["Cơ chế chịu lỗi & Truy vết tại Portal BFF"]
+    subgraph Resilience["Cơ chế chịu lỗi, Bảo mật & Truy vết tại Portal BFF"]
         direction TB
         VAL["Zod Validate ^SV\d{3}$"]
-        CID["X-Correlation-ID Tracing"]
-        RES["Timeout 2.5s + Retry 1x + Circuit Breaker 3 lỗi / 15s"]
+        CID["X-Correlation-ID & X-Service-Key + Idempotency-Key"]
+        RES["Timeout 2.5s + Retry 1x (GET) + Circuit Breaker 3 lỗi / 15s"]
     end
 
     BFF --- Resilience
-    BFF -->|GET/POST + X-Correlation-ID| Acad["Academic API :5001<br/>Fastify + Zod + Swagger"]
-    BFF -->|GET/POST + X-Correlation-ID| Fin["Finance API :5002<br/>Fastify + Zod + Swagger"]
+    BFF -->|GET/POST + Headers| Acad["Academic API :5001<br/>Fastify + Zod + Swagger"]
+    BFF -->|GET/POST + Headers| Fin["Finance API :5002<br/>Fastify + Zod + Swagger"]
+    Acad -.->|Webhook student.created| Fin
 
     Acad -->|SQLite độc lập| DB1[("academic.db<br/>students, enrollments")]
-    Fin -->|SQLite độc lập| DB2[("finance.db<br/>tuition_accounts, payment_transactions")]
+    Fin -->|SQLite độc lập| DB2[("finance.db<br/>tuition_accounts, payment_transactions, idempotency_keys")]
 ```
 
 ---
